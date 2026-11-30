@@ -56,6 +56,7 @@ from toolkit.stable_diffusion_model import StableDiffusion, BlankNetwork
 from jobs.process import BaseTrainProcess
 from toolkit.metadata import get_meta_for_safetensors, load_metadata_from_safetensors, add_base_model_info_to_meta, \
     parse_metadata_from_safetensors
+from toolkit.resume_archive import archive_unnumbered_final, load_aitk_meta
 from toolkit.train_tools import get_torch_dtype, LearnableSNRGamma, apply_learnable_snr_gos, apply_snr_weight
 import gc
 
@@ -903,14 +904,15 @@ class BaseSDTrainProcess(BaseTrainProcess):
         if path is not None and self.network_config is not None and path == self.network_config.pretrained_lora_path:
             # dont load metadata from pretrained lora
             return
+        # Keep the step-N weights. A later final save reuses this un-numbered path.
+        archive_unnumbered_final(path, self.save_root)
         meta = None
         # if path is folder, then it is diffusers
         if os.path.isdir(path):
             meta_path = os.path.join(path, 'aitk_meta.yaml')
             # load it
             if os.path.exists(meta_path):
-                with open(meta_path, 'r') as f:
-                    meta = yaml.load(f, Loader=yaml.FullLoader)
+                meta = load_aitk_meta(meta_path)
         else:
             meta = load_metadata_from_safetensors(path)
         # if 'training_info' in Orderdict keys
@@ -2092,6 +2094,16 @@ class BaseSDTrainProcess(BaseTrainProcess):
                 # load last saved weights
                 if latest_save_path is not None:
                     self.embedding.load_embedding_from_file(latest_save_path, self.device_torch)
+                    # Embedding resume does not go through load_training_state_from_metadata.
+                    pretrained = None
+                    if self.network_config is not None:
+                        pretrained = self.network_config.pretrained_lora_path
+                    archive_unnumbered_final(
+                        latest_save_path,
+                        self.save_root,
+                        skip_path=pretrained,
+                        is_main_process=self.accelerator.is_main_process,
+                    )
                     if self.embedding.step > 1:
                         self.step_num = self.embedding.step
                         self.start_step = self.step_num

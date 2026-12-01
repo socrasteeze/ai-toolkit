@@ -34,7 +34,7 @@ from pathlib import Path
 REPO_ROOT = Path(__file__).resolve().parent.parent
 
 # Keep in step with FORK_NOTES.md's "Upstream files modified" table.
-EXPECTED_TOUCHPOINTS = 79
+EXPECTED_TOUCHPOINTS = 83
 
 # (file, needle, what it is). Substring match, not regex — these are anchors that
 # survive reformatting, not exact lines.
@@ -107,6 +107,12 @@ INSERTIONS = [
     ("toolkit/data_loader.py", "list_dataset_media_files", "dataset scope walk"),
     ("extensions_built_in/sd_trainer/SDTrainer.py", "neutralize_nonfinite_loss", "gated NaN handling"),
     ("extensions_built_in/sd_trainer/SDTrainer.py", "DeferredLossTracker", "deferred loss sync"),
+    ("extensions_built_in/sd_trainer/SDTrainer.py", "replace_trigger_token", "whole-token trigger swap"),
+    ("toolkit/prompt_utils.py", "def trigger_present", "whole-token trigger match"),
+    ("toolkit/prompt_utils.py", "def replace_trigger_token", "whole-token trigger replace"),
+    ("toolkit/dataloader_mixins.py", "replace_trigger_token", "DOP and D-OPSD trigger swap"),
+    ("toolkit/clip_vision_adapter.py", "replace_trigger_token", "adapter trigger is a whole token"),
+    ("toolkit/embedding.py", "count_trigger_tokens", "embedding trigger is a whole token"),
     ("extensions_built_in/sd_trainer/DiffusionTrainer.py", "_fork_last_db_poll", "UI db poll throttle"),
     ("build_and_push_docker", "socrasteeze/aitoolkit", "fork docker target"),
 ]

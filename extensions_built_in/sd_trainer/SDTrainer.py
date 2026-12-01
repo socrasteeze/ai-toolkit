@@ -23,7 +23,7 @@ from toolkit.ip_adapter import IPAdapter
 from toolkit.custom_adapter import CustomAdapter
 from toolkit.memory_management import sync_grad_transfers
 from toolkit.print import print_acc
-from toolkit.prompt_utils import PromptEmbeds, concat_prompt_embeds
+from toolkit.prompt_utils import PromptEmbeds, concat_prompt_embeds, replace_trigger_token
 from toolkit.reference_adapter import ReferenceAdapter
 from toolkit.stable_diffusion_model import StableDiffusion, BlankNetwork
 from toolkit.train_tools import get_torch_dtype, apply_snr_weight, add_all_snr_to_noise_scheduler, \
@@ -1310,18 +1310,19 @@ class SDTrainer(BaseSDTrainProcess):
                 prompt_list = batch.get_caption_list()
                 class_name = ''
 
-                triggers = ['[trigger]', '[name]']
+                placeholders = ['[trigger]', '[name]']
+                real_triggers = []
                 remove_tokens = []
 
                 if self.embed_config is not None:
-                    triggers.append(self.embed_config.trigger)
+                    real_triggers.append(self.embed_config.trigger)
                     for i in range(1, self.embed_config.tokens):
                         remove_tokens.append(f"{self.embed_config.trigger}_{i}")
                     if self.embed_config.trigger_class_name is not None:
                         class_name = self.embed_config.trigger_class_name
 
                 if self.adapter is not None:
-                    triggers.append(self.adapter_config.trigger)
+                    real_triggers.append(self.adapter_config.trigger)
                     for i in range(1, self.adapter_config.num_tokens):
                         remove_tokens.append(f"{self.adapter_config.trigger}_{i}")
                     if self.adapter_config.trigger_class_name is not None:
@@ -1329,9 +1330,11 @@ class SDTrainer(BaseSDTrainProcess):
 
                 for idx, prompt in enumerate(prompt_list):
                     for remove_token in remove_tokens:
-                        prompt = prompt.replace(remove_token, '')
-                    for trigger in triggers:
-                        prompt = prompt.replace(trigger, class_name)
+                        prompt = replace_trigger_token(prompt, remove_token, '')
+                    for placeholder in placeholders:
+                        prompt = prompt.replace(placeholder, class_name)
+                    for real_trigger in real_triggers:
+                        prompt = replace_trigger_token(prompt, real_trigger, class_name)
                     prompt_list[idx] = prompt
 
                 if batch.prompt_embeds is not None:
@@ -1864,7 +1867,9 @@ class SDTrainer(BaseSDTrainProcess):
                                     trigger = file_item.trigger_word if file_item.trigger_word is not None else self.trigger_word
                                     if trigger is None:
                                         return prompt
-                                    return prompt.replace(trigger, self.train_config.diff_output_preservation_class)
+                                    return replace_trigger_token(
+                                        prompt, trigger, self.train_config.diff_output_preservation_class
+                                    )
                                 dop_prompts = [replace_trigger_with_class(p, fi) for p, fi in zip(conditioned_prompts, batch.file_items)]
                                 dop_prompts_2 = None
                                 if prompt_2 is not None:

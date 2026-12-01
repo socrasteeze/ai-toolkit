@@ -1,4 +1,5 @@
 import os
+import re
 from typing import Optional, TYPE_CHECKING, List, Union, Tuple
 
 import torch
@@ -712,6 +713,35 @@ def build_latent_image_batch_for_prompt_pair(
     return torch.cat(latent_list, dim=0)
 
 
+# Whole token: not preceded or followed by a letter, digit, or underscore.
+# "zchar" is absent from "zchar_name" and present in "zchar," / "zchar.".
+# Case-sensitive, same as str.count / str.replace. re.escape keeps punctuation.
+_TRIGGER_EDGE = r"[A-Za-z0-9_]"
+
+
+def _trigger_pattern(trigger: str) -> re.Pattern:
+    return re.compile(
+        r"(?<!" + _TRIGGER_EDGE + r")" + re.escape(trigger) + r"(?!" + _TRIGGER_EDGE + r")"
+    )
+
+
+def count_trigger_tokens(text: str, trigger: str) -> int:
+    if not text or not trigger:
+        return 0
+    return len(_trigger_pattern(trigger).findall(text))
+
+
+def trigger_present(text: str, trigger: str) -> bool:
+    return count_trigger_tokens(text, trigger) > 0
+
+
+def replace_trigger_token(text: str, trigger: str, replacement: str) -> str:
+    if not text or not trigger:
+        return text
+    # lambda keeps backslashes literal, like str.replace
+    return _trigger_pattern(trigger).sub(lambda _m: replacement, text)
+
+
 def inject_trigger_into_prompt(prompt, trigger=None, to_replace_list=None, add_if_not_present=True):
     if trigger is None:
         # process as empty string to remove any [trigger] tokens
@@ -734,10 +764,8 @@ def inject_trigger_into_prompt(prompt, trigger=None, to_replace_list=None, add_i
         output_prompt = output_prompt.replace(to_replace, replace_with)
 
     if trigger.strip() != "":
-        # see how many times replace_with is in the prompt
-        num_instances = output_prompt.count(replace_with)
-
-        if num_instances == 0 and add_if_not_present:
+        # whole token, not a substring of a longer token such as "zchar_name"
+        if not trigger_present(output_prompt, replace_with) and add_if_not_present:
             # add it to the beginning of the prompt
             output_prompt = replace_with + " " + output_prompt
 

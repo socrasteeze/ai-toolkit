@@ -225,9 +225,20 @@ def clean_prose(caption: str, prose_pats, hits: dict, subject: str, first_senten
         text = substitute_subject(text, subject, hits)
     text = tidy(text, capitalize=True)
     # If the subject substitution landed first, restore its exact casing.
-    if subject and text[: len(subject)].lower() == subject.lower():
+    # Whole token, so a longer token that only starts with the subject is left alone.
+    # The compare stays case-insensitive: tidy() may have upper-cased the opener.
+    if subject and _opens_with_subject(text, subject):
         text = subject + text[len(subject) :]
     return text
+
+
+def _opens_with_subject(text: str, subject: str) -> bool:
+    if len(text) < len(subject):
+        return False
+    if text[: len(subject)].lower() != subject.lower():
+        return False
+    rest = text[len(subject) :]
+    return not rest or rest[0] not in "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789_"
 
 
 def is_empty(text: str) -> bool:

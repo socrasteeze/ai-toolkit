@@ -81,6 +81,12 @@ test('trigger handling matches inject_trigger_into_prompt', () => {
   assert.equal(injectTrigger('tok a photo', 'tok'), 'tok a photo');
   assert.equal(injectTrigger('[trigger] statue', null), ' statue');
   assert.equal(injectTrigger('statue', null), 'statue');
+  assert.equal(injectTrigger('zchar_name, a woman', 'zchar'), 'zchar zchar_name, a woman');
+  assert.equal(injectTrigger('zchar, a woman', 'zchar'), 'zchar, a woman');
+  assert.equal(injectTrigger('a photo of zchar.', 'zchar'), 'a photo of zchar.');
+  assert.equal(injectTrigger('zchar woman_name', 'zchar woman'), 'zchar woman zchar woman_name');
+  assert.equal(injectTrigger('a photo of zchar.', 'zchar.'), 'a photo of zchar.');
+  assert.equal(injectTrigger('a photo of zchar.extra', 'zchar.'), 'zchar. a photo of zchar.extra');
 });
 
 test('bucket port matches toolkit/buckets.py', () => {

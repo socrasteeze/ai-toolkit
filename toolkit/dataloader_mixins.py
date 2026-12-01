@@ -26,7 +26,7 @@ from toolkit.control_generator import ControlGenerator
 from toolkit.dto import DTO, DISK_PREFIX
 from toolkit.metadata import get_meta_for_safetensors
 from toolkit.models.pixtral_vision import PixtralVisionImagePreprocessorCompatible
-from toolkit.prompt_utils import inject_trigger_into_prompt
+from toolkit.prompt_utils import inject_trigger_into_prompt, replace_trigger_token
 from torchvision import transforms
 from PIL import Image, ImageFilter, ImageOps
 from PIL.ImageOps import exif_transpose
@@ -438,15 +438,15 @@ class CaptionProcessingDTOMixin:
             # do it on the final caption so token order matches the normal caption
             self.caption_dop = self.caption
             if self.trigger_word is not None:
-                self.caption_dop = self.caption.replace(
-                    self.trigger_word, self.dataset_config.diff_output_preservation_class
+                self.caption_dop = replace_trigger_token(
+                    self.caption, self.trigger_word, self.dataset_config.diff_output_preservation_class
                 )
         if getattr(self, 'dopsd_self_ref', False):
             # trigger word -> the self-reference token, or the token prepended
             # when there is no trigger word
             if self.trigger_word is not None:
-                self.caption_dopsd = self.caption.replace(
-                    self.trigger_word, self.get_dopsd_ref_token()
+                self.caption_dopsd = replace_trigger_token(
+                    self.caption, self.trigger_word, self.get_dopsd_ref_token()
                 )
             else:
                 self.caption_dopsd = f"{self.get_dopsd_ref_token()} {self.caption}".strip()
@@ -2373,8 +2373,8 @@ class TextEmbeddingFileItemDTOMixin:
         # dropped caption (class only), so the cached DOP dropout caption must match
         dropout_caption = self.get_dropout_caption()
         if self.trigger_word is not None:
-            return dropout_caption.replace(
-                self.trigger_word, self.dataset_config.diff_output_preservation_class
+            return replace_trigger_token(
+                dropout_caption, self.trigger_word, self.dataset_config.diff_output_preservation_class
             )
         return dropout_caption
 
@@ -2406,8 +2406,8 @@ class TextEmbeddingFileItemDTOMixin:
         # dropout caption with the trigger word swapped for the self-reference token
         dropout_caption = self.get_dropout_caption()
         if self.trigger_word is not None:
-            return dropout_caption.replace(
-                self.trigger_word, self.get_dopsd_ref_token()
+            return replace_trigger_token(
+                dropout_caption, self.trigger_word, self.get_dopsd_ref_token()
             )
         return f"{self.get_dopsd_ref_token()} {dropout_caption}".strip()
 

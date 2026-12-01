@@ -6,7 +6,7 @@ import weakref
 from toolkit.config_modules import AdapterConfig
 from toolkit.models.clip_fusion import ZipperBlock
 from toolkit.models.zipper_resampler import ZipperModule
-from toolkit.prompt_utils import PromptEmbeds
+from toolkit.prompt_utils import PromptEmbeds, count_trigger_tokens, replace_trigger_token
 from toolkit.train_tools import get_torch_dtype
 
 if TYPE_CHECKING:
@@ -365,8 +365,11 @@ class ClipVisionAdapter(torch.nn.Module):
             # replace it
             output_prompt = output_prompt.replace(to_replace, replace_with)
 
-        # see how many times replace_with is in the prompt
-        num_instances = output_prompt.count(replace_with)
+        # whole token. An empty replace_with keeps str.count ("" matches everywhere).
+        if replace_with:
+            num_instances = count_trigger_tokens(output_prompt, replace_with)
+        else:
+            num_instances = output_prompt.count(replace_with)
 
         if num_instances == 0 and add_if_not_present:
             # add it to the beginning of the prompt
@@ -391,10 +394,14 @@ class ClipVisionAdapter(torch.nn.Module):
         # remove duplicates
         to_replace_list = list(set(to_replace_list))
 
-        # replace them all
+        # [name]/[trigger] stay substring swaps. The trigger token itself is whole-token
+        # so "zchar" does not rewrite "zchar_name".
+        placeholders = {"[name]", "[trigger]"}
         for to_replace in to_replace_list:
-            # replace it
-            output_prompt = output_prompt.replace(to_replace, replace_with)
+            if to_replace in placeholders:
+                output_prompt = output_prompt.replace(to_replace, replace_with)
+            else:
+                output_prompt = replace_trigger_token(output_prompt, to_replace, replace_with)
 
         # see how many times replace_with is in the prompt
         num_instances = output_prompt.count(replace_with)

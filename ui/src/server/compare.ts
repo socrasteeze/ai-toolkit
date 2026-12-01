@@ -191,11 +191,20 @@ export const readCaption = (imagePath: string): string => {
   return fs.existsSync(txt) ? fs.readFileSync(txt, 'utf-8').trim() : '';
 };
 
-/** toolkit/prompt_utils.py inject_trigger_into_prompt: plain replace, prepend if missing, no escaping. */
+/** Same edges as toolkit/prompt_utils.py trigger_present. Case-sensitive. */
+const escapeTrigger = (trigger: string): string =>
+  trigger.replace(/[()[\]{}?*+\-|^$\\.&~#\t\n\r\v\f ]/g, ch => '\\' + ch);
+
+export const triggerPresent = (text: string, trigger: string): boolean => {
+  if (!text || !trigger) return false;
+  return new RegExp(`(?<![A-Za-z0-9_])${escapeTrigger(trigger)}(?![A-Za-z0-9_])`).test(text);
+};
+
+/** toolkit/prompt_utils.py inject_trigger_into_prompt: placeholder replace, prepend if the whole token is missing. */
 export const injectTrigger = (prompt: string, trigger: string | null): string => {
   const t = trigger ?? '';
   const out = prompt.split('[name]').join(t).split('[trigger]').join(t);
-  return t.trim() !== '' && !out.includes(t) ? `${t} ${out}` : out;
+  return t.trim() !== '' && !triggerPresent(out, t) ? `${t} ${out}` : out;
 };
 
 /** toolkit/buckets.py get_bucket_for_image_size. */

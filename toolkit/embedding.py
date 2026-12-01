@@ -9,6 +9,7 @@ from typing import TYPE_CHECKING
 from safetensors.torch import save_file
 
 from toolkit.metadata import get_meta_for_safetensors
+from toolkit.prompt_utils import count_trigger_tokens
 
 if TYPE_CHECKING:
     from toolkit.stable_diffusion_model import StableDiffusion
@@ -162,8 +163,11 @@ class Embedding:
             # replace it
             output_prompt = output_prompt.replace(to_replace, replace_with)
 
-        # see how many times replace_with is in the prompt
-        num_instances = output_prompt.count(replace_with)
+        # whole token. An empty replace_with keeps str.count ("" matches everywhere).
+        if replace_with:
+            num_instances = count_trigger_tokens(output_prompt, replace_with)
+        else:
+            num_instances = output_prompt.count(replace_with)
 
         if num_instances == 0 and add_if_not_present:
             # add it to the beginning of the prompt

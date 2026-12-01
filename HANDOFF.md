@@ -1,39 +1,45 @@
 # HANDOFF
 
-**Updated:** 2026-11-08 · **Branch:** main · **Base:** ae650196 · **Tree:** clean except untracked `output_atk/`
+**Updated:** 2026-12-01 · **Branch:** main · **Base:** 44610169 · **Tree:** uncommitted preset edits and deletions, untracked `output_atk/` and `presets/krea2_lustify_char.json`, stash@{0} (all the operator's, leave alone)
 
 ## State
-Compare's loss-based candidate picker is on `main` and live on the 8675 UI.
-Only the checks that need a real render remain, blocked while training holds the GPU.
+Scoped, not started: render on the laptop peer (g18) while the desktop 5090 trains, for Generate and Checkpoint Compare.
+Second candidate, after that: training-preview offload to the peer, modeled on Fizgig.
 
 ## Done this session
-- Candidate picker: scorer, API, render subset, UI — `ui/src/server/royalCandidates.ts`, `ui/src/app/api/compare/candidates/route.ts`, `ui/src/components/CheckpointCompare.tsx`
-- Independent plan and code review approved the final tree (three plan rounds, three code inspections)
-- Parity on both private reference runs: single-window scores match the prototype, ensemble picks as expected
-- Browser checks on the rebuilt UI passed: default recommended, Select All, Clear, reload restoring empty, baseline-only and hand-picked sets, server `files` filter, no-loss display (forced by failing the candidates request; all 69 real runs have a log)
-- `start-rebuild.bat` restored, no longer blocked by untracked files, proven by a real desktop-shortcut run with training alive
+- Compare layout: loss chart, checkpoint list and picks show before a reference is chosen; flat-loss runs get Low confidence badges instead of Recommended (`fd002927`)
+- Trigger words match whole tokens only (`zchar` and `zchar_name` are distinct) across prompt_utils, dataloader DOP/D-OPSD swaps, SDTrainer, embedding, clip-vision adapter, compare.ts, clean_captions (`44610169`)
+- Desktop and laptop UIs rebuilt on `44610169`
+- Read-only review of Fizgig (`F:\fizgig`, `src/fizgig/web/helpers.py`): it offloads training previews to helper installs, not Studio/Royale renders
 
-## Open
-1. When the GPU is free, start the engine on Generate, then Compare, Select Recommended, render: only chosen saves render and a second click reuses the cache. Not run: training held the GPU at 100%.
-2. During that render press Clear: progress and Cancel stay. Not run, same reason.
-3. With a run still training, confirm a new save appears unchecked without a reload. Not run.
-4. Carried, each needs the operator's go: held GPU qualification, Automagic v4 benchmark, deferred control-aware slider caching.
+## Open: laptop renders (about 1.5 to 2.5 days)
+1. Laptop prep (operator's go needed): set MODELS_PATH on the laptop ATK (`S:\ai-toolkit`) to an S: folder and place the Krea 2 base there. Today it is unset, so an engine would download into the default HF cache on C:. Loading from `E:\models` over SMB works but is a large read per engine start.
+2. Remote engine lifecycle: from the desktop, create/start/stop an `inference` job on the peer through the peer API (`/api/jobs`, start, queue start), like `upsertRemoteJob` but with no dataset staging or mirroring (`startRemoteJob` in `startJob.ts:207` is wrong for engines).
+3. Engine stays bound to 127.0.0.1 on the laptop. The desktop reaches it through the laptop's own `/api/inference/*` proxy with the peer Bearer token. Do not bind the engine to the LAN: the peer's `/api/files/` is public for reads and would expose `engine.json`'s token.
+4. Cross-peer resolution: `ui/src/server/inferenceEngine.ts` `listEngines` also queries each peer's `/api/inference/status` (2 s cache, away after 3 misses). `EngineHandle` gains optional `peerId`; `app/api/inference/[...path]/route.ts` and `engineFetch` forward to the peer when set.
+5. Render path (`ui/src/server/compareRun.ts`): pass LoRA paths as-is (the laptop maps `E:` to the desktop's E: share, so paths match); check existence, else upload through the engine's `/assets`. Fetch results via `/outputs/<rel>` instead of local `fs.copyFile` (line 77). Force `low_vram: true` in the model block only for peer renders; desktop jobs and presets keep low_vram off.
+6. UI and guards: engine picker (5090 / G18) on Generate and Compare; refuse the peer while it trains a peer job (Fizgig `submit`, helpers.py:251); warn about a local engine on GPU 0 while the 5090 trains; warn when the peer's commit differs.
+
+## Open: other Fizgig ideas, ranked
+1. Preview offload (high, 2 to 3 days): trainer writes rounds (EMA LoRA, encoded prompts, job.json) for the peer when a heartbeat note is fresh, falls back to local after 60 s (Fizgig `families/train.py:405`, helpers.py 950 to 1215)
+2. Ship encoded prompts (`conds.pt`) with rounds so the 16 GB laptop needs no text encoder (half a day, pairs with 1)
+3. Peer build/commit match check (1 to 2 h)
+4. Check picture: same render on both GPUs compared by PSNR (half a day)
+5. Peer health loop every 4 s, 3-miss tolerance, busy/ready state (2 to 3 h, part of laptop step 4)
+6. Low value: resumable chunked upload, upload-ahead, GPU by UUID
 
 ## Decisions
-- `listCheckpoints` keeps filename steps over header steps — header steps would rename the final file's cache key and promoted name
-- `state` poll sends no `files`, client filters rows, over a filtered poll — selection cannot race a poll or hide Cancel
-- Score is the mean over 50/75/100% windows, plateau and reasons from 100% — single-window picks move with window size
-- Log-tail tolerance is max(5, median row gap) over a fixed 5 — logs written every N steps end up to N before the final save
-- Candidates refresh on save-list change only, over polling — reviewer objected (medium); it is an advisory filter and a reload refreshes it
-- Inline SVG sparkline over uPlot — about 300 static points need no chart lifecycle
+- Do not copy Fizgig's password/cookie/CSRF auth (ATK Bearer token is simpler), LAN auto-discovery, pod code, or training share (epoch split across GPUs would be link-bound over SMB/Tailscale, and is experimental in Fizgig)
+- Peer jobs keep refusing multi-folder datasets (decided 2026-10-12)
 
 ## Traps
-- `for /f` turns an unescaped `=` into a space: `--untracked-files=no` silently disabled the dirty check, so `start-rebuild.bat` uses `-uno`
-- Agent shells set `NoDefaultCurrentDirectoryInExePath=1`, so `cmd /c start-rebuild.bat` fails; launch the desktop shortcut or use an absolute path
-- Runs trained from YAML default to `log_every` 100: too few rows per window, so nothing is recommended and all saves are selected. UI jobs log every step
-- `next build` or a dev preview disturbs the live UI; rebuild only through `start-rebuild.bat`, which leaves training running
-- `start-rebuild.bat` vanished from the working tree once on 2026-11-08, cause unknown; the desktop shortcut depends on it
-- Ghost policy: real run, dataset and file names stay out of code, docs and output; `output_atk/` is never committed
+- Laptop `D:` is the desktop's D: share; never start an ATK from `D:\ai-toolkit` on the laptop (shared DB). Laptop ATK is `S:\ai-toolkit`
+- Laptop build takes about 12 minutes
+- npm cache on both machines still defaults to C:; any `npm install` writes there until redirected
+- No writes to C:, no .bak files, never touch `_Archive` or IRL dataset folders
+- No training while ComfyUI or Swarm's Comfy backend is on the same GPU
+- Rebuild: `scripts\stop_aitk.ps1` (no -All), `npm run build` in ui, then `start-detached.bat`
+- Ghost policy: real run, dataset and character names stay out of code, docs and commits
 
 ## Verify
 ```powershell

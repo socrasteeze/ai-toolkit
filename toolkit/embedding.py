@@ -9,7 +9,7 @@ from typing import TYPE_CHECKING
 from safetensors.torch import save_file
 
 from toolkit.metadata import get_meta_for_safetensors
-from toolkit.prompt_utils import count_trigger_tokens
+from toolkit.prompt_utils import count_trigger_tokens, prepend_missing_trigger
 
 if TYPE_CHECKING:
     from toolkit.stable_diffusion_model import StableDiffusion
@@ -170,8 +170,7 @@ class Embedding:
             num_instances = output_prompt.count(replace_with)
 
         if num_instances == 0 and add_if_not_present:
-            # add it to the beginning of the prompt
-            output_prompt = replace_with + " " + output_prompt
+            output_prompt = prepend_missing_trigger(output_prompt, replace_with)
 
         if num_instances > 1:
             print(

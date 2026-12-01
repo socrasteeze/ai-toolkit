@@ -742,6 +742,20 @@ def replace_trigger_token(text: str, trigger: str, replacement: str) -> str:
     return _trigger_pattern(trigger).sub(lambda _m: replacement, text)
 
 
+def prepend_missing_trigger(prompt: str, trigger: str) -> str:
+    # Own caption token: "tok, tok_name", not "tok tok_name".
+    # Empty prompt is the trigger alone. A leading comma is not doubled.
+    if not prompt.strip():
+        return trigger
+    rest = prompt.lstrip()
+    if rest.startswith(","):
+        rest = rest[1:].lstrip()
+        if not rest:
+            return trigger
+        return trigger + ", " + rest
+    return trigger + ", " + prompt
+
+
 def inject_trigger_into_prompt(prompt, trigger=None, to_replace_list=None, add_if_not_present=True):
     if trigger is None:
         # process as empty string to remove any [trigger] tokens
@@ -766,8 +780,7 @@ def inject_trigger_into_prompt(prompt, trigger=None, to_replace_list=None, add_i
     if trigger.strip() != "":
         # whole token, not a substring of a longer token such as "zchar_name"
         if not trigger_present(output_prompt, replace_with) and add_if_not_present:
-            # add it to the beginning of the prompt
-            output_prompt = replace_with + " " + output_prompt
+            output_prompt = prepend_missing_trigger(output_prompt, replace_with)
 
         # if num_instances > 1:
         #     print(

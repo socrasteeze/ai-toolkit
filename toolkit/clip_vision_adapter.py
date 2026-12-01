@@ -6,7 +6,12 @@ import weakref
 from toolkit.config_modules import AdapterConfig
 from toolkit.models.clip_fusion import ZipperBlock
 from toolkit.models.zipper_resampler import ZipperModule
-from toolkit.prompt_utils import PromptEmbeds, count_trigger_tokens, replace_trigger_token
+from toolkit.prompt_utils import (
+    PromptEmbeds,
+    count_trigger_tokens,
+    prepend_missing_trigger,
+    replace_trigger_token,
+)
 from toolkit.train_tools import get_torch_dtype
 
 if TYPE_CHECKING:
@@ -372,8 +377,7 @@ class ClipVisionAdapter(torch.nn.Module):
             num_instances = output_prompt.count(replace_with)
 
         if num_instances == 0 and add_if_not_present:
-            # add it to the beginning of the prompt
-            output_prompt = replace_with + " " + output_prompt
+            output_prompt = prepend_missing_trigger(output_prompt, replace_with)
 
         if num_instances > 1:
             print(

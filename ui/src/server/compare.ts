@@ -200,11 +200,22 @@ export const triggerPresent = (text: string, trigger: string): boolean => {
   return new RegExp(`(?<![A-Za-z0-9_])${escapeTrigger(trigger)}(?![A-Za-z0-9_])`).test(text);
 };
 
+/** Same comma rules as toolkit/prompt_utils.py prepend_missing_trigger. */
+const prependMissingTrigger = (prompt: string, trigger: string): string => {
+  if (prompt.trim() === '') return trigger;
+  const rest = prompt.trimStart();
+  if (rest.startsWith(',')) {
+    const body = rest.slice(1).trimStart();
+    return body === '' ? trigger : `${trigger}, ${body}`;
+  }
+  return `${trigger}, ${prompt}`;
+};
+
 /** toolkit/prompt_utils.py inject_trigger_into_prompt: placeholder replace, prepend if the whole token is missing. */
 export const injectTrigger = (prompt: string, trigger: string | null): string => {
   const t = trigger ?? '';
   const out = prompt.split('[name]').join(t).split('[trigger]').join(t);
-  return t.trim() !== '' && !triggerPresent(out, t) ? `${t} ${out}` : out;
+  return t.trim() !== '' && !triggerPresent(out, t) ? prependMissingTrigger(out, t) : out;
 };
 
 /** toolkit/buckets.py get_bucket_for_image_size. */

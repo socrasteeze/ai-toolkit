@@ -77,16 +77,22 @@ test('a digit-ending run name is not read as a step', scratch(dir => {
 test('trigger handling matches inject_trigger_into_prompt', () => {
   assert.equal(injectTrigger('a [trigger] in (the) rain', 'tok'), 'a tok in (the) rain');
   assert.equal(injectTrigger('a [name] here', 'tok'), 'a tok here');
-  assert.equal(injectTrigger('a photo', 'tok'), 'tok a photo');
+  assert.equal(injectTrigger('[trigger] smiling', 'tok'), 'tok smiling');
+  assert.equal(injectTrigger('a photo', 'tok'), 'tok, a photo');
   assert.equal(injectTrigger('tok a photo', 'tok'), 'tok a photo');
+  assert.equal(injectTrigger('tok, a woman', 'tok'), 'tok, a woman');
+  assert.equal(injectTrigger('', 'tok'), 'tok');
+  assert.equal(injectTrigger('   ', 'tok'), 'tok');
+  assert.equal(injectTrigger(', a woman', 'tok'), 'tok, a woman');
+  assert.equal(injectTrigger(' , a woman', 'tok'), 'tok, a woman');
   assert.equal(injectTrigger('[trigger] statue', null), ' statue');
   assert.equal(injectTrigger('statue', null), 'statue');
-  assert.equal(injectTrigger('zchar_name, a woman', 'zchar'), 'zchar zchar_name, a woman');
-  assert.equal(injectTrigger('zchar, a woman', 'zchar'), 'zchar, a woman');
-  assert.equal(injectTrigger('a photo of zchar.', 'zchar'), 'a photo of zchar.');
-  assert.equal(injectTrigger('zchar woman_name', 'zchar woman'), 'zchar woman zchar woman_name');
-  assert.equal(injectTrigger('a photo of zchar.', 'zchar.'), 'a photo of zchar.');
-  assert.equal(injectTrigger('a photo of zchar.extra', 'zchar.'), 'zchar. a photo of zchar.extra');
+  assert.equal(injectTrigger('tok_name, a woman', 'tok'), 'tok, tok_name, a woman');
+  assert.equal(injectTrigger('tok_name, wearing a coat', 'tok'), 'tok, tok_name, wearing a coat');
+  assert.equal(injectTrigger('a photo of tok.', 'tok'), 'a photo of tok.');
+  assert.equal(injectTrigger('tok woman_name', 'tok woman'), 'tok woman, tok woman_name');
+  assert.equal(injectTrigger('a photo of tok.', 'tok.'), 'a photo of tok.');
+  assert.equal(injectTrigger('a photo of tok.extra', 'tok.'), 'tok., a photo of tok.extra');
 });
 
 test('bucket port matches toolkit/buckets.py', () => {
@@ -151,7 +157,7 @@ test('run info, plan and references work from a config, and the plan rejects a r
   const plan = buildPlan(info, { ...params, bleed: '[trigger] statue', baseline: true });
   assert.equal(plan.length, 6); // baseline + 2 checkpoints, 2 prompts each
   assert.equal(plan[0].loraPath, null);
-  assert.equal(plan[0].params.prompt, 'tok p');
+  assert.equal(plan[0].params.prompt, 'tok, p');
   assert.equal(plan[1].params.prompt, ' statue');
   assert.equal(new Set(plan.map(p => p.key)).size, 6);
   assert.throws(() => buildPlan(info, { ...params, seed: -1 }), /Seed/);

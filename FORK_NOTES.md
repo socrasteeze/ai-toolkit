@@ -195,6 +195,7 @@ in fork-only files: the presets, the example config, and the advisor recipe.)
   - `scripts/compare_likeness.py` — CLIP ViT-L/14 similarity on CPU from cached weights. Never downloads
   - `ui/tests/checkpointCompare.test.mjs` — contract tests for `compare.ts`
   - `ui/src/server/royalCandidates.ts` and `ui/src/app/api/compare/candidates/route.ts` — the loss-based candidate picker (2026-11-08): scores saves from `loss_log.db`, read-only. `ui/tests/royalCandidates.test.mjs` is its contract suite
+  - The checkpoint list, loss sparkline, and Recommended badges show before a reference image is chosen. A flat loss (`lossSignal: "flat"`) recommends nothing: rows that would have been picks are `lowConfidence` instead, because the curve never bottomed out.
 - `ui/src/components/JobStatusFilter.tsx` (2026-11-08) - the Jobs page status buttons and their `localStorage` persistence. **2026-11-14:** one non-wrapping row with horizontal scrolling and a hidden scrollbar; smaller padding/text below `sm`, original sizing from `sm` up. See PLAN.md's section of that date
 - `ui/src/components/JobSearch.tsx`, `ui/src/hooks/useJobNameSort.ts`, and `ui/src/utils/jobListView.ts` (2026-11-14) - controlled name search with Clear Search, mount-safe `aitk_jobs_name_sort` persistence, and pure substring/name-sort helpers. Name comparison uses the browser locale, ignores case, and sorts numeric parts naturally. Covered in `ui/tests/jobsTable.test.mjs`; no API, schema, dependency, or job-config change.
 - `PLAN.md`, `FORK_NOTES.md`

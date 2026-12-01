@@ -14,6 +14,22 @@ const LOG_TAIL_TOLERANCE = 5;
 const SPARKLINE_POINTS = 300;
 const NO_ROWS = 'no loss rows near this save';
 const EARLY = 'early pick (at plateau onset)';
+const LOW_CONF_REASON = 'low confidence: loss is flat';
+const FLAT_NOTE =
+  'Loss never bottomed out; this run may not be learning the subject, so picks are unreliable.';
+// A clear bottom is a late window that sits under the others, or a real drop from the
+// opening of the curve down to where it later sits. Warm-up wiggle fails both.
+// Late window: after the first 15% of the logged span (plus a window on the final logged
+// step when no save already covers that step). It counts when its mean is at least 10%
+// and 4 median standard errors below the median of those windows, so one noisy dip does
+// not count. Early drop: smoothed loss at 5% of the span is at least 12% above the median
+// smoothed loss after 15%. That is a curve that fell and then flattened, where every late
+// window sits on the floor and none of them looks lower.
+const BOTTOM_SKIP = 0.15;
+const BOTTOM_REL = 0.1;
+const BOTTOM_SE = 4;
+const EARLY_AT = 0.05;
+const EARLY_DROP = 0.12;
 
 export interface CheckpointInput {
   file: string;
@@ -25,14 +41,25 @@ export interface CandidateRow extends CheckpointInput {
   score: number | null;
   reasons: string[];
   recommended: boolean;
+  /** Set on a row that would have been recommended when the loss never bottoms out. */
+  lowConfidence?: boolean;
   isFinal: boolean;
 }
+
+export type LossSignal = 'shaped' | 'flat';
 
 export interface ScoreResult {
   interval: number;
   window: number;
   plateauStep: number | null;
   ema: number[];
+  lossSignal: LossSignal;
+  lossSignalNote: string | null;
+  /** How far the lowest late window sits under the median late window. Null when there are not two windows. */
+  saveDepthRel: number | null;
+  saveDepthSe: number | null;
+  /** How far the smoothed loss at 5% of the span sits above the later median. */
+  earlyDropRel: number | null;
   checkpoints: CandidateRow[];
 }
 
@@ -42,6 +69,8 @@ export interface CandidatesResponse {
   interval: number;
   window: number;
   plateauStep: number | null;
+  lossSignal: LossSignal;
+  lossSignalNote: string | null;
   sparkline: { steps: number[]; values: number[] };
   checkpoints: CandidateRow[];
 }
@@ -100,6 +129,86 @@ interface Scored {
   score: number;
   reasons: string[];
 }
+interface WindowLevel {
+  step: number;
+  level: number;
+  se: number;
+}
+
+const nearestIndex = (steps: number[], frac: number) => {
+  const target = steps[0] + frac * (steps[steps.length - 1] - steps[0] || 1);
+  let best = 0;
+  let bestD = Infinity;
+  for (let i = 0; i < steps.length; i++) {
+    const d = Math.abs(steps[i] - target);
+    if (d < bestD) {
+      bestD = d;
+      best = i;
+    }
+  }
+  return best;
+};
+
+const windowLevel = (steps: number[], values: number[], step: number, W: number): WindowLevel | null => {
+  const last = steps[steps.length - 1];
+  const s = Math.min(step, last);
+  const from = upperBound(steps, s - W);
+  const to = upperBound(steps, s);
+  const n = to - from;
+  if (n < MIN_WINDOW_ROWS) return null;
+  const raw = values.slice(from, to);
+  const level = mean(raw);
+  const noise = Math.sqrt(mean(raw.map(v => (v - level) ** 2)));
+  return { step, level, se: noise / Math.sqrt(n) };
+};
+
+/** Shaped when the curve falls, or a late window is clearly lower than the others. Otherwise flat. */
+export const assessLossCurve = (
+  steps: number[],
+  values: number[],
+  ema: number[],
+  stats: WindowLevel[],
+  W: number,
+): { lossSignal: LossSignal; lossSignalNote: string | null; saveDepthRel: number | null; saveDepthSe: number | null; earlyDropRel: number | null } => {
+  const none = { lossSignal: 'shaped' as const, lossSignalNote: null, saveDepthRel: null, saveDepthSe: null, earlyDropRel: null };
+  if (steps.length < 2 || ema.length !== steps.length) return none;
+  const span = steps[steps.length - 1] - steps[0] || 1;
+  const cut = steps[0] + BOTTOM_SKIP * span;
+  const lateEma = ema.filter((_, i) => steps[i] >= cut);
+  if (lateEma.length < 2) return none;
+
+  const windows = stats.slice();
+  const lastStep = steps[steps.length - 1];
+  if (!windows.some(t => t.step >= lastStep)) {
+    const end = windowLevel(steps, values, lastStep, W);
+    if (end) windows.push(end);
+  }
+  let pool = windows.filter(t => t.step >= cut);
+  if (pool.length < 2) pool = windows.slice(1);
+  const seMed = median(windows.map(t => t.se));
+  let saveDepthRel: number | null = null;
+  let saveDepthSe: number | null = null;
+  let saveBottom = false;
+  if (pool.length >= 2 && seMed > 0) {
+    const levels = pool.map(t => t.level);
+    const mid = median(levels);
+    const depth = mid - Math.min(...levels);
+    saveDepthRel = mid > 0 ? depth / mid : 0;
+    saveDepthSe = depth / seMed;
+    saveBottom = mid > 0 && saveDepthRel >= BOTTOM_REL && saveDepthSe >= BOTTOM_SE;
+  }
+  const early = ema[nearestIndex(steps, EARLY_AT)];
+  const lateMed = median(lateEma);
+  const earlyDropRel = early > 0 ? (early - lateMed) / early : 0;
+  const shaped = saveBottom || earlyDropRel >= EARLY_DROP;
+  return {
+    lossSignal: shaped ? 'shaped' : 'flat',
+    lossSignalNote: shaped ? null : FLAT_NOTE,
+    saveDepthRel,
+    saveDepthSe,
+    earlyDropRel,
+  };
+};
 
 const scoreWindow = (
   cks: Save[],
@@ -108,7 +217,7 @@ const scoreWindow = (
   ema: number[],
   W: number,
   f: number,
-): { plateau: number | null; scores: Map<string, Scored> } => {
+): { plateau: number | null; scores: Map<string, Scored>; stats: WindowLevel[] } => {
   const lastLogged = steps.length ? steps[steps.length - 1] : -Infinity;
   // a log written every N steps legitimately ends up to N steps before the final save
   const tailTolerance = Math.max(LOG_TAIL_TOLERANCE, median(steps.slice(1).map((s, i) => s - steps[i])));
@@ -126,7 +235,8 @@ const scoreWindow = (
     return [{ c, level, noise, se: noise / Math.sqrt(n), slopeRel }];
   });
   const scores = new Map<string, Scored>();
-  if (!stats.length) return { plateau: null, scores };
+  const levelsOf = stats.map(t => ({ step: t.c.step, level: t.level, se: t.se }));
+  if (!stats.length) return { plateau: null, scores, stats: levelsOf };
 
   // a perfectly constant log has no spread to divide by
   const SE = median(stats.map(t => t.se)) || 1;
@@ -171,7 +281,7 @@ const scoreWindow = (
     }
     scores.set(t.c.file, { score, reasons });
   });
-  return { plateau, scores };
+  return { plateau, scores, stats: levelsOf };
 };
 
 export const scoreCheckpoints = (
@@ -221,15 +331,34 @@ export const scoreCheckpoints = (
       picks.push(early);
     }
   }
-  picks.forEach(r => (r.recommended = true));
-  if (cks.length < 4) ranked.forEach(r => (r.recommended = true));
+  const would = new Set(picks.map(r => r.file));
+  if (cks.length < 4) ranked.forEach(r => would.add(r.file));
+  const shape = assessLossCurve(steps, values, ema, primary.stats, W);
   if (finalFile) rows.get(finalFile)!.reasons.push('final save');
+  if (shape.lossSignal === 'flat') {
+    would.forEach(file => {
+      const row = rows.get(file);
+      if (!row) return;
+      row.lowConfidence = true;
+      row.reasons.push(LOW_CONF_REASON);
+    });
+  } else {
+    would.forEach(file => {
+      const row = rows.get(file);
+      if (row) row.recommended = true;
+    });
+  }
 
   return {
     interval,
     window: W,
     plateauStep: primary.plateau,
     ema,
+    lossSignal: shape.lossSignal,
+    lossSignalNote: shape.lossSignalNote,
+    saveDepthRel: shape.saveDepthRel,
+    saveDepthSe: shape.saveDepthSe,
+    earlyDropRel: shape.earlyDropRel,
     checkpoints: checkpoints.map(c => {
       const { exact, ...row } = rows.get(c.file)!;
       return { ...row, score: exact === null ? null : Math.round(exact * 1000) / 1000 };
@@ -329,6 +458,8 @@ export const loadCandidates = async (
     interval: result.interval,
     window: result.window,
     plateauStep: result.plateauStep,
+    lossSignal: result.lossSignal,
+    lossSignalNote: result.lossSignalNote,
     sparkline: { steps: steps.filter(keep), values: result.ema.filter(keep) },
     checkpoints: result.checkpoints,
   };

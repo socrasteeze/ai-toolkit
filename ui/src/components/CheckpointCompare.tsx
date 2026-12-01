@@ -45,6 +45,8 @@ interface Candidates {
   lossAvailable: boolean;
   interval: number;
   plateauStep: number | null;
+  lossSignal?: 'shaped' | 'flat';
+  lossSignalNote?: string | null;
   sparkline: { steps: number[]; values: number[] };
   checkpoints: {
     file: string;
@@ -52,6 +54,7 @@ interface Candidates {
     score: number | null;
     reasons: string[];
     recommended: boolean;
+    lowConfidence?: boolean;
     isFinal: boolean;
   }[];
 }
@@ -218,8 +221,11 @@ export default function CheckpointCompare({ job }: { job?: Job }) {
   const polled = (state?.rows ?? []).flatMap(r => (r.kind === 'main' && r.file ? [{ file: r.file, label: r.label }] : []));
   const inventory = state ? polled : (data?.checkpoints ?? []);
   const inventoryKey = inventory.map(c => c.file).join('|');
-  const recommendedFiles = inventory
-    .filter(c => candidates?.checkpoints.some(k => k.file === c.file && k.recommended))
+  const flatLoss = candidates?.lossSignal === 'flat';
+  const suggestedFiles = inventory
+    .filter(c =>
+      candidates?.checkpoints.some(k => k.file === c.file && (flatLoss ? k.lowConfidence : k.recommended)),
+    )
     .map(c => c.file);
 
   // shortcut: refreshes only when the save list changes, so a log edited with this page open shows after a reload; poll if that starts to matter
@@ -245,7 +251,7 @@ export default function CheckpointCompare({ job }: { job?: Job }) {
     const saved = readSaved(run)?.files;
     if (Array.isArray(saved) && !saved.length) return setChosenFiles([]); // Clear and baseline-only save this on purpose
     const kept = Array.isArray(saved) ? names.filter(f => saved.includes(f)) : [];
-    setChosenFiles(kept.length ? kept : recommendedFiles.length ? recommendedFiles : names);
+    setChosenFiles(kept.length ? kept : suggestedFiles.length ? suggestedFiles : names);
   }, [data, candidates, chosenFiles, loadedRun, run, inventoryKey]);
 
   const pickReference = async (rel: string) => {
@@ -423,96 +429,111 @@ export default function CheckpointCompare({ job }: { job?: Job }) {
             </div>
           </section>
 
+          {reference ? (
+            <section className="grid grid-cols-1 lg:grid-cols-2 gap-3">
+              <div className="space-y-2">
+                <TextAreaInput
+                  label={data.hasTrigger ? 'Prompt (Trigger Added as in Training)' : 'Prompt'}
+                  value={prompt}
+                  onChange={setPrompt}
+                  rows={4}
+                />
+                <TextInput
+                  label="Bleed Prompt (Optional, No Trigger)"
+                  value={bleed}
+                  onChange={setBleed}
+                  placeholder="statue, bronze statue, bronze, metal, monochrome"
+                />
+                <TextInput label="Negative Prompt" value={neg} onChange={setNeg} />
+              </div>
+              <div className="grid grid-cols-3 gap-2 content-start">
+                <NumberInput label="Seed" value={seed} onChange={v => setSeed(v ?? 0)} min={0} />
+                <NumberInput label="Width" value={width} onChange={v => setWidth(v ?? 0)} min={64} max={4096} />
+                <NumberInput label="Height" value={height} onChange={v => setHeight(v ?? 0)} min={64} max={4096} />
+                <NumberInput label="Steps" value={steps} onChange={v => setSteps(v ?? 0)} min={1} max={200} />
+                <NumberInput label="CFG" value={cfg} onChange={v => setCfg(v ?? 0)} min={0} max={30} />
+                <div className="self-end pb-1">
+                  <Checkbox label="No-LoRA Baseline" checked={baseline} onChange={setBaseline} />
+                </div>
+              </div>
+            </section>
+          ) : (
+            <p className="text-gray-400">Pick a reference image to render.</p>
+          )}
+
+          {chosenFiles && (
+            <section className="space-y-2">
+              {flatLoss && candidates?.lossSignalNote && (
+                <p className="rounded bg-amber-950/60 text-amber-200 px-3 py-2">{candidates.lossSignalNote}</p>
+              )}
+              <div className="flex flex-wrap items-center gap-2">
+                <h2 className="text-xs text-gray-400 mr-2">Checkpoints to Render</h2>
+                <button
+                  type="button"
+                  disabled={!suggestedFiles.length}
+                  onClick={() => setChosenFiles(suggestedFiles)}
+                  className="px-2 py-1 rounded bg-gray-800 hover:bg-gray-700 disabled:opacity-40 text-xs"
+                >
+                  {flatLoss ? 'Select Suggested' : 'Select Recommended'}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setChosenFiles(inventory.map(c => c.file))}
+                  className="px-2 py-1 rounded bg-gray-800 hover:bg-gray-700 text-xs"
+                >
+                  Select All
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setChosenFiles([])}
+                  className="px-2 py-1 rounded bg-gray-800 hover:bg-gray-700 text-xs"
+                >
+                  Clear
+                </button>
+              </div>
+              {candidates?.lossAvailable ? (
+                <LossSparkline candidates={candidates} chosen={chosen} />
+              ) : (
+                <p className="text-xs text-gray-400">No loss log, select manually.</p>
+              )}
+              <ul className="grid grid-cols-1 md:grid-cols-2 gap-x-6 gap-y-1">
+                {inventory.map(c => {
+                  const info = candidates?.lossAvailable ? candidates.checkpoints.find(k => k.file === c.file) : undefined;
+                  const why = info?.reasons.join('; ') ?? '';
+                  return (
+                    <li key={c.file} className="flex flex-wrap items-center gap-2 min-w-0">
+                      <Checkbox label={c.label} checked={chosen.has(c.file)} onChange={on => toggleFile(c.file, on)} />
+                      {info?.recommended && (
+                        <span title={why} className="px-1.5 rounded bg-emerald-900 text-emerald-200 text-xs">
+                          Recommended<span className="sr-only">: {why}</span>
+                        </span>
+                      )}
+                      {info?.lowConfidence && (
+                        <span title={why} className="px-1.5 rounded border border-gray-500 text-gray-400 text-xs">
+                          Low confidence<span className="sr-only">: {why}</span>
+                        </span>
+                      )}
+                      {info?.isFinal && <span className="px-1.5 rounded bg-gray-800 text-gray-300 text-xs">Final</span>}
+                      {info?.reasons.some(r => r.startsWith('early pick')) && (
+                        <span className="px-1.5 rounded bg-gray-800 text-gray-300 text-xs">Early</span>
+                      )}
+                      {info?.score != null && (
+                        <span title={why} className="text-xs text-gray-400">
+                          {info.score.toFixed(2)}
+                        </span>
+                      )}
+                      {(info?.recommended || info?.lowConfidence) && why && (
+                        <span className="basis-full text-xs text-gray-400">{why}</span>
+                      )}
+                    </li>
+                  );
+                })}
+              </ul>
+            </section>
+          )}
+
           {reference && (
             <>
-              <section className="grid grid-cols-1 lg:grid-cols-2 gap-3">
-                <div className="space-y-2">
-                  <TextAreaInput
-                    label={data.hasTrigger ? 'Prompt (Trigger Added as in Training)' : 'Prompt'}
-                    value={prompt}
-                    onChange={setPrompt}
-                    rows={4}
-                  />
-                  <TextInput
-                    label="Bleed Prompt (Optional, No Trigger)"
-                    value={bleed}
-                    onChange={setBleed}
-                    placeholder="statue, bronze statue, bronze, metal, monochrome"
-                  />
-                  <TextInput label="Negative Prompt" value={neg} onChange={setNeg} />
-                </div>
-                <div className="grid grid-cols-3 gap-2 content-start">
-                  <NumberInput label="Seed" value={seed} onChange={v => setSeed(v ?? 0)} min={0} />
-                  <NumberInput label="Width" value={width} onChange={v => setWidth(v ?? 0)} min={64} max={4096} />
-                  <NumberInput label="Height" value={height} onChange={v => setHeight(v ?? 0)} min={64} max={4096} />
-                  <NumberInput label="Steps" value={steps} onChange={v => setSteps(v ?? 0)} min={1} max={200} />
-                  <NumberInput label="CFG" value={cfg} onChange={v => setCfg(v ?? 0)} min={0} max={30} />
-                  <div className="self-end pb-1">
-                    <Checkbox label="No-LoRA Baseline" checked={baseline} onChange={setBaseline} />
-                  </div>
-                </div>
-              </section>
-
-              {chosenFiles && (
-                <section className="space-y-2">
-                  <div className="flex flex-wrap items-center gap-2">
-                    <h2 className="text-xs text-gray-400 mr-2">Checkpoints to Render</h2>
-                    <button
-                      type="button"
-                      disabled={!recommendedFiles.length}
-                      onClick={() => setChosenFiles(recommendedFiles)}
-                      className="px-2 py-1 rounded bg-gray-800 hover:bg-gray-700 disabled:opacity-40 text-xs"
-                    >
-                      Select Recommended
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setChosenFiles(inventory.map(c => c.file))}
-                      className="px-2 py-1 rounded bg-gray-800 hover:bg-gray-700 text-xs"
-                    >
-                      Select All
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setChosenFiles([])}
-                      className="px-2 py-1 rounded bg-gray-800 hover:bg-gray-700 text-xs"
-                    >
-                      Clear
-                    </button>
-                  </div>
-                  {candidates?.lossAvailable ? (
-                    <LossSparkline candidates={candidates} chosen={chosen} />
-                  ) : (
-                    <p className="text-xs text-gray-400">No loss log, select manually.</p>
-                  )}
-                  <ul className="grid grid-cols-1 md:grid-cols-2 gap-x-6 gap-y-1">
-                    {inventory.map(c => {
-                      const info = candidates?.lossAvailable ? candidates.checkpoints.find(k => k.file === c.file) : undefined;
-                      const why = info?.reasons.join('; ') ?? '';
-                      return (
-                        <li key={c.file} className="flex items-center gap-2">
-                          <Checkbox label={c.label} checked={chosen.has(c.file)} onChange={on => toggleFile(c.file, on)} />
-                          {info?.recommended && (
-                            <span title={why} className="px-1.5 rounded bg-emerald-900 text-emerald-200 text-xs">
-                              Recommended<span className="sr-only">: {why}</span>
-                            </span>
-                          )}
-                          {info?.isFinal && <span className="px-1.5 rounded bg-gray-800 text-gray-300 text-xs">Final</span>}
-                          {info?.reasons.some(r => r.startsWith('early pick')) && (
-                            <span className="px-1.5 rounded bg-gray-800 text-gray-300 text-xs">Early</span>
-                          )}
-                          {info?.score != null && (
-                            <span title={why} className="text-xs text-gray-400">
-                              {info.score.toFixed(2)}
-                            </span>
-                          )}
-                        </li>
-                      );
-                    })}
-                  </ul>
-                </section>
-              )}
-
               <section className="flex flex-wrap items-center gap-3">
                 <button
                   type="button"

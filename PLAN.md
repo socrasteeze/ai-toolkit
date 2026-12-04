@@ -3294,3 +3294,17 @@ Prisma row. Checkpoints, samples, logs, and `loss_log.db` went with it. The rout
 now deletes only the database row. The single-job and bulk-delete confirmations say
 the training folder is kept. File, sample, and dataset deletes are unchanged: those
 are not job deletion. There is no second job-delete path.
+
+## Krea 2 laptop character preset, measured on the 16 GB 5080 (2026-12-04)
+
+`presets/krea2_laptop_char_lora.json` is the 5090 character LoRA shape fitted to the
+RTX 5080 laptop and measured there the same day. Network, optimizer, EMA, save cadence,
+and `meta.step_table` match `krea2_5090_char_lora`. The laptop deltas are resolution
+768, qfloat8 on the transformer and the text encoder, `low_vram`, layer offload 45%
+transformer / 100% text encoder, and compile / block_compile off. Compile crashes with
+layer offloading (Dynamo: FakeTensor expected, got Float8AQTTensorImpl from the float8
+offloaded bounce linear), so it stays off. Steady state was ~4.86 s/it median, about
+15.0 GB VRAM; a 4500-step run is about 6 hours. Weights load from the local single-file
+raw checkpoint on the laptop, not over the desktop share. Default `steps` stays 1800
+(the shared table's 30-image row). Pick checkpoints at the actual loss low point and
+let previews decide. Pinned by `ui/tests/krea2LaptopPreset.test.mjs`.

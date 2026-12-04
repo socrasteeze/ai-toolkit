@@ -65,7 +65,10 @@ Second machine: RTX 5080 Laptop (16 GB, ~15.9 GB usable), Core Ultra 9 275HX,
 the laptop variant adds RAM-served latents, 768 preview sampling and the
 sqlite poll throttle, and changes no recipe value), and
 `krea2_laptop_adamw_char_lora` (added 2026-09-19; parent is the field-proven
-`krea2_char_lora`). That last one carries a SECOND deliberate exception to the
+`krea2_char_lora`), and `krea2_laptop_char_lora` (added 2026-12-04; the 5090
+character LoRA shape at 768, qfloat8, layer offload 45% transformer / 100% text
+encoder, compile off, measured ~4.86 s/it and about 15.0 GB on this laptop).
+That adamw file carries a SECOND deliberate exception to the
 inherit-everything rule below: **resolution 512 against its parent's 1024**. Both are
 resolutions Krea 2 was actually trained at, so it is a different legitimate recipe
 rather than a degraded one — but it is not the resolution the field runs used, and the

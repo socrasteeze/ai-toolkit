@@ -37,6 +37,7 @@ export const BUILTIN_PRESET_NAMES = new Set<string>([
   'krea2_concept_lora',
   'krea2_laptop_adamw_char_lora',
   'krea2_laptop_automagic_char_lora',
+  'krea2_laptop_char_lora',
   'krea2_shift_char_lora',
   'sdxl_char_lora',
   'sdxl_concept_lora',

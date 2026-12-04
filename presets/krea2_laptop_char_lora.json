@@ -1,0 +1,134 @@
+{
+  "job": "extension",
+  "config": {
+    "name": "preset",
+    "process": [
+      {
+        "type": "diffusion_trainer",
+        "training_folder": "output",
+        "device": "cuda",
+        "trigger_word": null,
+        "network": {
+          "type": "lora",
+          "linear": 32,
+          "linear_alpha": 32,
+          "conv": 16,
+          "conv_alpha": 16
+        },
+        "save": {
+          "dtype": "bf16",
+          "save_every": 250,
+          "max_step_saves_to_keep": 20,
+          "save_format": "safetensors",
+          "push_to_hub": false
+        },
+        "datasets": [
+          {
+            "folder_path": "/path/to/images/folder",
+            "caption_ext": "txt",
+            "caption_dropout_rate": 0.05,
+            "resolution": [
+              768
+            ],
+            "num_repeats": 1,
+            "buckets": true,
+            "cache_latents_to_disk": true,
+            "cache_latents": true
+          }
+        ],
+        "train": {
+          "batch_size": 1,
+          "steps": 1800,
+          "gradient_accumulation": 1,
+          "train_unet": true,
+          "train_text_encoder": false,
+          "gradient_checkpointing": true,
+          "noise_scheduler": "flowmatch",
+          "optimizer": "adamw8bit",
+          "timestep_type": "sigmoid",
+          "content_or_style": "balanced",
+          "lr": 0.0001,
+          "dtype": "bf16",
+          "ema_config": {
+            "use_ema": true,
+            "ema_decay": 0.99
+          },
+          "cache_text_embeddings": true,
+          "unload_text_encoder": true,
+          "loss_sync_every": 4,
+          "ui_db_poll_seconds": 2,
+          "optimizer_params": {
+            "weight_decay": 0.0001
+          },
+          "disable_sampling": true
+        },
+        "model": {
+          "name_or_path": "S:\\ai-toolkit\\models\\krea\\raw.safetensors",
+          "arch": "krea2",
+          "quantize": true,
+          "qtype": "qfloat8",
+          "quantize_te": true,
+          "qtype_te": "qfloat8",
+          "low_vram": true,
+          "layer_offloading": true,
+          "layer_offloading_transformer_percent": 0.45,
+          "layer_offloading_text_encoder_percent": 1.0,
+          "compile": false,
+          "block_compile": false
+        },
+        "sample": {
+          "sampler": "flowmatch",
+          "sample_every": 250,
+          "width": 768,
+          "height": 768,
+          "guidance_scale": 4,
+          "sample_steps": 30,
+          "samples": [
+            {
+              "prompt": "[trigger], close up portrait, natural window light, neutral expression"
+            },
+            {
+              "prompt": "[trigger] smiling, medium shot, standing on a city street at golden hour"
+            },
+            {
+              "prompt": "[trigger], full body, walking through a forest trail, wearing a denim jacket"
+            },
+            {
+              "prompt": "[trigger] sitting at a cafe table holding a coffee cup, candid photo"
+            },
+            {
+              "prompt": "three quarter view of [trigger], studio lighting, plain grey backdrop"
+            }
+          ]
+        }
+      }
+    ]
+  },
+  "meta": {
+    "name": "[name]",
+    "version": "1.0",
+    "description": "Krea 2 character LoRA for the 16 GB RTX 5080 laptop. Same recipe shape as the 5090 character preset: LoRA linear 32 / linear_alpha 32 and conv 16 / conv_alpha 16, adamw8bit at LR 1e-4 with weight decay 1e-4, sigmoid timesteps, content_or_style balanced, EMA on at decay 0.99, sampling off, save every 250, keep 20, and the same step table (meta.step_table: 20 images ~1500, 30 ~1800, 50 ~2500, 75 ~3000, capped at 3000). Laptop fit: 768, batch 1, qfloat8 on the transformer and the text encoder, low_vram on, layer offload 45% transformer / 100% text encoder, compile off. Measured ~4.86 s/it (median, steady state) at 768, batch 1, qfloat8, 45% transformer / 100% text encoder layer offload, compile off, about 15.0 GB VRAM, measured 2026-12-04. The model is the single-file krea/Krea-2-Raw raw.safetensors downloaded from Hugging Face to S:\\ai-toolkit\\models\\krea\\ on the laptop (load it locally, not over a network share - loading the 26 GB file over the desktop share was very slow and dropped the connection). Torch compile / block_compile must stay OFF because in ai-toolkit compile crashes with layer offloading (Dynamo error \"Expected FakeTensor after unwrapping, got Float8AQTTensorImpl\" from the float8 offloaded bounce linear, tested 2026-12-04). A 4500-step run takes about 6 hours on the laptop. Pick checkpoints at the actual loss low point and let previews decide. Set the Trigger Word in the job form; sample prompts use the [trigger] placeholder and stay at 768, but sampling is off during training.",
+    "step_table": {
+      "arch": "krea2",
+      "points": [
+        [
+          20,
+          1500
+        ],
+        [
+          30,
+          1800
+        ],
+        [
+          50,
+          2500
+        ],
+        [
+          75,
+          3000
+        ]
+      ],
+      "max_steps": 3000
+    }
+  }
+}

@@ -3,14 +3,14 @@ import { X } from 'lucide-react';
 
 export default function JobSearch({ value, onChange }: { value: string; onChange: (value: string) => void }) {
   return (
-    <div className="relative mb-3 w-full min-w-0 sm:w-64 sm:shrink-0">
+    <div className="relative h-11 w-full min-w-0 basis-full sm:h-8 sm:w-64 sm:shrink sm:basis-auto">
       <input
         type="text"
         aria-label="Search Jobs"
         placeholder="Search jobs"
         value={value}
         onChange={event => onChange(event.target.value)}
-        className="w-full rounded-md border border-gray-700 bg-gray-800 py-2 pl-3 pr-9 text-sm text-gray-100 placeholder-gray-400 focus:border-blue-500 focus:outline-none sm:py-1"
+        className="h-full w-full rounded-md border border-gray-700 bg-gray-800 pl-3 pr-9 text-sm text-gray-100 placeholder-gray-400 focus:border-blue-500 focus:outline-none"
       />
       {value && (
         <button

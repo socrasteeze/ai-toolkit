@@ -1,11 +1,15 @@
 // fork addition, see FORK_NOTES.md
 import { useEffect, useState } from 'react';
-import classNames from 'classnames';
 
 const STORAGE_KEY = 'aitk_jobs_status_filter';
 const OPTIONS = [
   { value: '', label: 'All' },
-  ...['queued', 'running', 'stopping', 'completed', 'stopped', 'error'].map(value => ({ value, label: value })),
+  { value: 'queued', label: 'Queued' },
+  { value: 'running', label: 'Running' },
+  { value: 'stopping', label: 'Stopping' },
+  { value: 'completed', label: 'Completed' },
+  { value: 'stopped', label: 'Stopped' },
+  { value: 'error', label: 'Error' },
 ];
 
 export function useJobStatusFilter() {
@@ -27,21 +31,20 @@ export function useJobStatusFilter() {
 
 export default function JobStatusFilter({ value, onChange }: { value: string; onChange: (value: string) => void }) {
   return (
-    // Keep overflow inside this row so every status remains reachable on a phone.
-    <div className="no-scrollbar mb-3 flex w-full min-w-0 flex-nowrap gap-1 overflow-x-auto whitespace-nowrap sm:w-auto sm:flex-1">
-      {OPTIONS.map(option => (
-        <button
-          key={option.value}
-          aria-pressed={option.value === value}
-          onClick={() => onChange(option.value)}
-          className={classNames(
-            'shrink-0 rounded-md px-2 py-1 text-xs capitalize sm:px-3 sm:text-sm',
-            option.value === value ? 'bg-gray-700 text-gray-100' : 'text-gray-400 hover:bg-gray-800 hover:text-gray-200',
-          )}
-        >
-          {option.label}
-        </button>
-      ))}
-    </div>
+    <label className="flex h-11 min-w-0 flex-1 items-center gap-2 overflow-hidden rounded-md border border-gray-700 bg-gray-800 px-2 text-sm focus-within:border-blue-500 sm:h-8 sm:w-auto sm:flex-none">
+      <span className="shrink-0 text-xs text-gray-400">Status</span>
+      <select
+        aria-label="Status"
+        value={value}
+        onChange={event => onChange(event.target.value)}
+        className="min-w-0 flex-1 bg-gray-800 text-sm text-gray-100 focus:outline-none sm:max-w-[9rem]"
+      >
+        {OPTIONS.map(option => (
+          <option key={option.value || 'all'} value={option.value} className="bg-gray-900">
+            {option.label}
+          </option>
+        ))}
+      </select>
+    </label>
   );
 }

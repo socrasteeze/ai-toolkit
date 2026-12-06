@@ -3233,12 +3233,12 @@ Decisions a later reader might otherwise undo:
 
 ## Jobs page status filter (2026-11-08)
 
-A row of status buttons above the Jobs table, saved per browser in `localStorage`. The filter is client-side over
-the existing 5 s poll, so no API or schema change. The dashboard's `onlyActive` table ignores it. It was first a
-dropdown, replaced the same day because it looked out of place. **2026-11-14 mobile follow-up:** the row now
-scrolls sideways without wrapping, with a hidden scrollbar and compact tabs below `sm`. Tab sizing from `sm`
-up is unchanged. Search occupies its own full-width row on phones; search and tabs sit inline from `sm` up.
-The tab row can shrink and scroll within the available width rather than widening the page.
+A compact status picklist on the same row as search, saved per browser in `localStorage`
+(`aitk_jobs_status_filter`). The filter is client-side over the existing 5 s poll, so no API or schema change.
+The dashboard's `onlyActive` table ignores it. It was a dropdown, then a chip row (2026-11-08), then a
+sideways-scrolling chip row (2026-11-14). **2026-12-06:** a single-select picklist again, beside search and
+the architecture picklist. Options stay All plus queued, running, stopping, completed, stopped, and error.
+From `sm` up the row does not wrap. Below `sm` it may wrap, and the search box takes the first line.
 
 Decisions a later reader might otherwise undo:
 - Queue grouping reads unfiltered `allJobs`; the status filter applies only to Idle (2026-11-14).
@@ -3263,21 +3263,24 @@ so it needs no extension. Synthetic component tests cover filtering, selection, 
 
 ## Jobs page architecture filter (2026-12-06)
 
-A second chip row on the Queue page, under search and status. Chips are the architectures
-actually present on loaded jobs, plus a count. All is the default and is an empty selection.
-Known ids use short labels (Anima, Krea 2, FLUX.1, Klein 9B, and the other common families).
-Anything else is a prettified raw id. A job whose config has no `config.process[0].model.arch`,
-or whose config does not parse, is Unknown, and that chip appears only when such a job is loaded.
+An architecture picklist on the Queue page, on the same row as search and the status picklist.
+Options are the architectures actually present on loaded jobs, plus a count. All is the default
+and is an empty selection. Known ids use short labels (Anima, Krea 2, FLUX.1, Klein 9B, and the
+other common families). Anything else is a prettified raw id. A job whose config has no
+`config.process[0].model.arch`, or whose config does not parse, is Unknown, and that option
+appears only when such a job is loaded.
 
 The choice is saved per browser as `aitk_jobs_arch_filter`, the same mount-safe `localStorage`
-pattern as the status row. A saved id that is not on any current job is ignored. If every saved
-id is gone, the row falls back to All instead of hiding the list. The filter ANDs with search
+pattern as the status filter. A saved id that is not on any current job is ignored. If every saved
+id is gone, the picklist falls back to All instead of hiding the list. The filter ANDs with search
 on every queue section and with the Idle-only status filter. Queue headers stay when every job
 in that section is hidden. Changing it clears the bulk selection. The active-only dashboard
-does not show the row and does not apply a saved choice.
+does not show the picklist and does not apply a saved choice.
 
-There is no separate mobile or PWA jobs page. `manifest.json` installs this same app, and the
-chip row uses the status row's sideways scroll so it stays on screen on a phone.
+There is no separate mobile or PWA jobs page. `manifest.json` installs this same app. The open
+menu is right-aligned under the control, no wider than the viewport, and scrolls inside itself
+so it stays on screen. The same-day chip row was replaced by this picklist; do not put the chips
+back beside it.
 
 Pure matching lives in `ui/src/utils/archFilter.ts`. `ui/tests/archFilter.test.mjs` covers
 extraction, Unknown, labels, option counts, All / one / many, and a stale saved selection.

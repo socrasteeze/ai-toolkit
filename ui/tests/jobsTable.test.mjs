@@ -390,20 +390,98 @@ test('search control exposes a labelled input and an explicit clear button', () 
   assert.equal(elements(tree, element => element.type === 'button').length, 0);
 });
 
-test('the scrolling status picker keeps every status selectable and reports the active choice', () => {
-  const JobStatusFilter = load('../src/components/JobStatusFilter.tsx', {
-    react: {}, classnames: { default: require('classnames') },
-  }).default;
+test('the status picklist keeps every status selectable and reports the active choice', () => {
+  const JobStatusFilter = load('../src/components/JobStatusFilter.tsx', { react: {} }).default;
   const statuses = ['', 'queued', 'running', 'stopping', 'completed', 'stopped', 'error'];
+  const labels = ['All', 'Queued', 'Running', 'Stopping', 'Completed', 'Stopped', 'Error'];
   for (const value of statuses) {
     const changes = [];
     const tree = JobStatusFilter({ value, onChange: status => changes.push(status) });
-    const buttons = elements(tree, element => element.type === 'button');
-    assert.deepEqual(buttons.map(text), ['All', ...statuses.slice(1)]);
-    assert.deepEqual(buttons.map(button => button.props['aria-pressed']), statuses.map(status => status === value));
-    buttons.forEach(button => button.props.onClick());
+    assert.equal(elements(tree, element => element.type === 'button').length, 0);
+    const select = elements(tree, element => element.type === 'select')[0];
+    assert.equal(select.props['aria-label'], 'Status');
+    assert.equal(select.props.value, value);
+    const options = elements(tree, element => element.type === 'option');
+    assert.deepEqual(options.map(option => option.props.value), statuses);
+    assert.deepEqual(options.map(text), labels);
+    options.forEach(option => select.props.onChange({ target: { value: option.props.value } }));
     assert.deepEqual(changes, statuses);
   }
+});
+
+test('the architecture picklist is multi-select and keeps All, counts, and the current summary', () => {
+  const values = [];
+  const effects = [];
+  const pending = [];
+  let stateCursor = 0;
+  let effectCursor = 0;
+  const react = {
+    useState(initial) {
+      const index = stateCursor++;
+      if (!(index in values)) values[index] = initial;
+      return [values[index], next => { values[index] = typeof next === 'function' ? next(values[index]) : next; }];
+    },
+    useRef(initial) {
+      const index = stateCursor++;
+      if (!(index in values)) values[index] = { current: initial ?? null };
+      return values[index];
+    },
+    useEffect(fn, deps) {
+      const index = effectCursor++;
+      if (!effects[index] || deps.some((dep, i) => !Object.is(dep, effects[index][i]))) {
+        effects[index] = deps;
+        pending.push(fn);
+      }
+    },
+  };
+  const JobArchFilter = load('../src/components/JobArchFilter.tsx', {
+    react,
+    classnames: { default: require('classnames') },
+    'lucide-react': { ChevronDown: () => null },
+    '@/utils/archFilter': archUtils,
+  }).default;
+  const options = [
+    { id: 'anima', label: 'Anima', count: 2 },
+    { id: '', label: 'Unknown', count: 1 },
+  ];
+  const changes = [];
+  const render = value => {
+    stateCursor = effectCursor = 0;
+    const tree = JobArchFilter({ options, value, onChange: next => changes.push(next) });
+    pending.splice(0).forEach(effect => effect());
+    return tree;
+  };
+  const trigger = tree => elements(tree, element => element.type === 'button' && element.props['aria-haspopup'] === 'listbox')[0];
+  const choices = tree => elements(tree, element => element.props?.role === 'option');
+
+  let tree = render([]);
+  assert.equal(trigger(tree).props['aria-expanded'], false);
+  assert.equal(trigger(tree).props['aria-label'], 'Architecture');
+  assert.match(text(trigger(tree)), /All/);
+  assert.equal(choices(tree).length, 0);
+
+  trigger(tree).props.onClick();
+  tree = render([]);
+  assert.equal(trigger(tree).props['aria-expanded'], true);
+  let menu = choices(tree);
+  assert.deepEqual(menu.map(text), ['All', 'Anima2', 'Unknown1']);
+  assert.deepEqual(menu.map(item => item.props['aria-selected']), [true, false, false]);
+  menu[1].props.onClick();
+  assert.deepEqual(changes, [['anima']]);
+
+  tree = render(['anima']);
+  assert.match(text(trigger(tree)), /Anima/);
+  menu = choices(tree);
+  assert.deepEqual(menu.map(item => item.props['aria-selected']), [false, true, false]);
+  menu[2].props.onClick();
+  assert.deepEqual(changes[1], ['anima', '']);
+
+  tree = render(['anima', '']);
+  assert.match(text(trigger(tree)), /2 selected/);
+  choices(tree)[1].props.onClick();
+  assert.deepEqual(changes[2], ['']);
+  choices(tree)[0].props.onClick();
+  assert.deepEqual(changes[3], []);
 });
 
 test('list and overview render completed steps and a full bar without mutating the job', () => {

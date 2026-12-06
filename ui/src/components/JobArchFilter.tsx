@@ -1,6 +1,7 @@
 // fork addition, see FORK_NOTES.md
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import classNames from 'classnames';
+import { ChevronDown } from 'lucide-react';
 import { ARCH_FILTER_STORAGE_KEY, ArchOption, parseStoredArchFilter, resolveArchSelection } from '@/utils/archFilter';
 
 export function useJobArchFilter(presentIds: readonly string[]) {
@@ -29,6 +30,13 @@ export function useJobArchFilter(presentIds: readonly string[]) {
   return [value, chooseArchFilter] as const;
 }
 
+function selectionLabel(options: readonly ArchOption[], value: readonly string[]): string {
+  if (value.length === 0) return 'All';
+  const labels = value.map(id => options.find(option => option.id === id)?.label || 'Unknown');
+  if (labels.length === 1) return labels[0];
+  return `${labels.length} selected`;
+}
+
 export default function JobArchFilter({
   options,
   value,
@@ -38,6 +46,30 @@ export default function JobArchFilter({
   value: readonly string[];
   onChange: (value: string[]) => void;
 }) {
+  const [open, setOpen] = useState(false);
+  const rootRef = useRef<HTMLDivElement>(null);
+  const summary = selectionLabel(options, value);
+  const summaryTitle =
+    value.length > 1
+      ? value.map(id => options.find(option => option.id === id)?.label || 'Unknown').join(', ')
+      : summary;
+
+  useEffect(() => {
+    if (!open || typeof document === 'undefined') return;
+    const onPointer = (event: MouseEvent) => {
+      if (!rootRef.current?.contains(event.target as Node)) setOpen(false);
+    };
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') setOpen(false);
+    };
+    document.addEventListener('click', onPointer);
+    document.addEventListener('keydown', onKey);
+    return () => {
+      document.removeEventListener('click', onPointer);
+      document.removeEventListener('keydown', onKey);
+    };
+  }, [open]);
+
   const toggle = (id: string) => {
     if (value.includes(id)) {
       onChange(value.filter(selected => selected !== id));
@@ -47,39 +79,60 @@ export default function JobArchFilter({
   };
 
   return (
-    <div
-      role="group"
-      aria-label="Architecture"
-      className="no-scrollbar mb-3 flex w-full min-w-0 flex-nowrap gap-1 overflow-x-auto whitespace-nowrap"
-    >
+    <div ref={rootRef} className="relative min-w-0 flex-1 sm:flex-none">
       <button
         type="button"
-        aria-pressed={value.length === 0}
-        onClick={() => onChange([])}
-        className={classNames(
-          'shrink-0 rounded-md px-2 py-1 text-xs sm:px-3 sm:text-sm',
-          value.length === 0 ? 'bg-gray-700 text-gray-100' : 'text-gray-400 hover:bg-gray-800 hover:text-gray-200',
-        )}
+        aria-label="Architecture"
+        aria-haspopup="listbox"
+        aria-expanded={open}
+        title={summaryTitle}
+        onClick={() => setOpen(current => !current)}
+        className="flex h-11 w-full min-w-0 items-center gap-2 overflow-hidden rounded-md border border-gray-700 bg-gray-800 px-2 text-sm text-gray-100 focus-visible:border-blue-500 focus-visible:outline-none sm:h-8 sm:w-auto"
       >
-        All
+        <span className="shrink-0 text-xs text-gray-400">Architecture</span>
+        <span className="min-w-0 flex-1 truncate text-left sm:max-w-[8rem] sm:flex-none">{summary}</span>
+        <ChevronDown className={classNames('h-4 w-4 shrink-0 text-gray-400', open && 'rotate-180')} aria-hidden="true" />
       </button>
-      {options.map(option => {
-        const pressed = value.includes(option.id);
-        return (
+      {open && (
+        <div
+          role="listbox"
+          aria-label="Architecture"
+          aria-multiselectable="true"
+          className="absolute right-0 z-40 mt-1 max-h-[min(18rem,calc(100vh-10rem))] w-[min(18rem,calc(100vw-2rem))] overflow-y-auto overscroll-contain rounded-md border border-gray-700 bg-gray-900 py-1 shadow-lg"
+        >
           <button
-            key={option.id || 'unknown'}
             type="button"
-            aria-pressed={pressed}
-            onClick={() => toggle(option.id)}
+            role="option"
+            aria-selected={value.length === 0}
+            onClick={() => onChange([])}
             className={classNames(
-              'shrink-0 rounded-md px-2 py-1 text-xs sm:px-3 sm:text-sm',
-              pressed ? 'bg-gray-700 text-gray-100' : 'text-gray-400 hover:bg-gray-800 hover:text-gray-200',
+              'flex min-h-11 w-full items-center px-3 text-left text-sm sm:min-h-8',
+              value.length === 0 ? 'bg-gray-700 text-gray-100' : 'text-gray-300 hover:bg-gray-800',
             )}
           >
-            {option.label} {option.count}
+            All
           </button>
-        );
-      })}
+          {options.map(option => {
+            const selected = value.includes(option.id);
+            return (
+              <button
+                key={option.id || 'unknown'}
+                type="button"
+                role="option"
+                aria-selected={selected}
+                onClick={() => toggle(option.id)}
+                className={classNames(
+                  'flex min-h-11 w-full items-center gap-2 px-3 text-left text-sm sm:min-h-8',
+                  selected ? 'bg-gray-700 text-gray-100' : 'text-gray-300 hover:bg-gray-800',
+                )}
+              >
+                <span className="min-w-0 flex-1 truncate">{option.label}</span>
+                <span className="shrink-0 text-gray-500">{option.count}</span>
+              </button>
+            );
+          })}
+        </div>
+      )}
     </div>
   );
 }

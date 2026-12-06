@@ -18,8 +18,12 @@ import { splitPeerGpu } from '@/utils/gpuIds';
 import useCollapsedQueues from '@/hooks/useCollapsedQueues';
 import JobStatusFilter, { useJobStatusFilter } from './JobStatusFilter';
 import JobSearch from './JobSearch';
+import JobArchFilter, { useJobArchFilter } from './JobArchFilter';
 import useJobNameSort from '@/hooks/useJobNameSort';
 import { matchesJobSearch, sortJobsByName } from '@/utils/jobListView';
+import { archFilterOptions, matchesArchFilter } from '@/utils/archFilter';
+
+const NO_ARCH_FILTER: string[] = [];
 
 interface JobsTableProps {
   autoStartQueue?: boolean;
@@ -48,6 +52,11 @@ export default function JobsTable({ onlyActive = false, job_type = null }: JobsT
   const [savedStatusFilter, setSavedStatusFilter] = useJobStatusFilter();
   const statusFilter = onlyActive ? '' : savedStatusFilter;
   const [search, setSearch] = useState('');
+  const archOptions = useMemo(() => archFilterOptions(allJobs), [allJobs]);
+  const presentArchIds = useMemo(() => archOptions.map(option => option.id), [archOptions]);
+  const [savedArchFilter, setSavedArchFilter] = useJobArchFilter(presentArchIds);
+  // Same as status: the active-only dashboard has no control, so it must not hide rows.
+  const archFilter = onlyActive ? NO_ARCH_FILTER : savedArchFilter;
   const [nameSort, cycleNameSort] = useJobNameSort();
   const { queues, status: queueStatus, refreshQueues } = useQueueList();
   const { gpuList, isGPUInfoLoaded } = useGPUInfo();
@@ -98,11 +107,11 @@ export default function JobsTable({ onlyActive = false, job_type = null }: JobsT
         jd['Idle'].jobs.push(job);
       }
     });
-    // fork addition, see FORK_NOTES.md - search after grouping to retain queue controls.
+    // fork addition, see FORK_NOTES.md - search and arch after grouping to retain queue controls.
     // Remote groups still require an active job in allJobs.
     // sort the queued/running jobs by queue position
     Object.keys(jd).forEach(key => {
-      jd[key].jobs = jd[key].jobs.filter(job => matchesJobSearch(job, search));
+      jd[key].jobs = jd[key].jobs.filter(job => matchesJobSearch(job, search) && matchesArchFilter(job, archFilter));
       if (key === 'Idle') {
         jd[key].jobs.sort((a, b) => {
           // sort by updated_at, newest first
@@ -118,9 +127,9 @@ export default function JobsTable({ onlyActive = false, job_type = null }: JobsT
       jd[key].jobs = sortJobsByName(jd[key].jobs, nameSort);
     });
     return jd;
-  }, [allJobs, statusFilter, search, nameSort, gpuList, isGPUInfoLoaded]);
+  }, [allJobs, statusFilter, search, archFilter, nameSort, gpuList, isGPUInfoLoaded]);
 
-  // Bulk actions use exactly the rendered rows after search and status filtering.
+  // Bulk actions use exactly the rendered rows after search, status, and arch filtering.
   const jobs = useMemo(
     () => Object.entries(jobsDict).flatMap(([key, group]) => (onlyActive && key === 'Idle' ? [] : group.jobs)),
     [jobsDict, onlyActive],
@@ -336,22 +345,34 @@ export default function JobsTable({ onlyActive = false, job_type = null }: JobsT
   return (
     <div>
       {!onlyActive && (
-        <div className="flex min-w-0 flex-col items-start gap-x-3 sm:flex-row">
-          <JobSearch
-            value={search}
-            onChange={value => {
-              setSearch(value);
-              setSelectedIds(new Set());
-            }}
-          />
-          <JobStatusFilter
-            value={statusFilter}
-            onChange={value => {
-              setSavedStatusFilter(value);
-              setSelectedIds(new Set());
-            }}
-          />
-        </div>
+        <>
+          <div className="flex min-w-0 flex-col items-start gap-x-3 sm:flex-row">
+            <JobSearch
+              value={search}
+              onChange={value => {
+                setSearch(value);
+                setSelectedIds(new Set());
+              }}
+            />
+            <JobStatusFilter
+              value={statusFilter}
+              onChange={value => {
+                setSavedStatusFilter(value);
+                setSelectedIds(new Set());
+              }}
+            />
+          </div>
+          {archOptions.length > 0 && (
+            <JobArchFilter
+              options={archOptions}
+              value={archFilter}
+              onChange={value => {
+                setSavedArchFilter(value);
+                setSelectedIds(new Set());
+              }}
+            />
+          )}
+        </>
       )}
       {(selectedIds.size > 0 || isDeleting) && (
         <div className="fixed top-16 left-1/2 -translate-x-1/2 z-50 flex items-center gap-3 px-4 py-2 bg-gray-800 rounded-lg border border-gray-700 shadow-lg">

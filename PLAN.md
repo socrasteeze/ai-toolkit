@@ -3252,6 +3252,27 @@ for queues and newest `updated_at` for Idle. Locale-aware comparison ignores cas
 ordering; ties preserve the section's default order. UniversalTable already accepts ReactNode headers,
 so it needs no extension. Synthetic component tests cover filtering, selection, sort cycles and storage.
 
+## Jobs page architecture filter (2026-12-06)
+
+A second chip row on the Queue page, under search and status. Chips are the architectures
+actually present on loaded jobs, plus a count. All is the default and is an empty selection.
+Known ids use short labels (Anima, Krea 2, FLUX.1, Klein 9B, and the other common families).
+Anything else is a prettified raw id. A job whose config has no `config.process[0].model.arch`,
+or whose config does not parse, is Unknown, and that chip appears only when such a job is loaded.
+
+The choice is saved per browser as `aitk_jobs_arch_filter`, the same mount-safe `localStorage`
+pattern as the status row. A saved id that is not on any current job is ignored. If every saved
+id is gone, the row falls back to All instead of hiding the list. The filter ANDs with search
+on every queue section and with the Idle-only status filter. Queue headers stay when every job
+in that section is hidden. Changing it clears the bulk selection. The active-only dashboard
+does not show the row and does not apply a saved choice.
+
+There is no separate mobile or PWA jobs page. `manifest.json` installs this same app, and the
+chip row uses the status row's sideways scroll so it stays on screen on a phone.
+
+Pure matching lives in `ui/src/utils/archFilter.ts`. `ui/tests/archFilter.test.mjs` covers
+extraction, Unknown, labels, option counts, All / one / many, and a stale saved selection.
+
 ## Job step totals (2026-11-08)
 
 `getTotalSteps` now reads a training job's length from its config and keeps `total_steps` for caption jobs.

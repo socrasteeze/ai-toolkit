@@ -28,6 +28,8 @@ function load(relativePath, imports, storage) {
 const jobUtils = load('../src/utils/jobs.ts', { '@/utils/api': {} });
 const gpuUtils = load('../src/utils/gpuIds.ts', {});
 const viewUtils = load('../src/utils/jobListView.ts', {});
+const archUtils = load('../src/utils/archFilter.ts', {});
+const noArchFilter = [];
 const Table = () => null;
 const Filter = () => null;
 const Search = () => null;
@@ -118,6 +120,8 @@ function harness(allJobs, filter = '', savedSort = null) {
     '@/hooks/useCollapsedQueues': load('../src/hooks/useCollapsedQueues.ts', { react: hooks }, storage),
     './JobSearch': { default: Search },
     './JobStatusFilter': { default: Filter, useJobStatusFilter: () => [state.filter, value => { state.filter = value; }] },
+    './JobArchFilter': { default: Filter, useJobArchFilter: () => [noArchFilter, () => {}] },
+    '@/utils/archFilter': archUtils,
   };
   const JobsTable = load('../src/components/JobsTable.tsx', imports).default;
   state.render = (props = {}) => {

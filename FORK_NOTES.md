@@ -160,8 +160,8 @@ verifying the lockfile hash; `-Check` verifies without changing anything.
 | `ui/src/app/api/gpu/route.ts` | Adds a 10s timeout to the `nvidia-smi -L`/`which` availability subprocess and the full stats query. **2026-11-19:** `smiNumber` leaves `[N/A]` / `[Not Supported]` as null instead of `0` or `NaN` | Keep every external GPU subprocess bounded; this pairs with `apiCache`'s pending deadline so a hung driver command cannot accumulate forever or poison GPU polling. Do not coerce a missing fan or power limit back to zero |
 | `ui/src/server/monitor.ts` | Adds the same 10s timeout to upstream's one-shot `nvidia-smi` fallback for the always-on SSE device monitor. **2026-11-19:** the resident loop uses the same `smiNumber` nulls (via fork-only `parseGpuLine.ts`); the named TDP fallback still fills a missing power limit for GB10 / RTX Spark. **2026-11-27:** a loop sample whose sensors are all null is not published. The `-lms` child is restarted once, that tick one-shots, and a still-dead loop falls through to one-shot. A healthy loop is recycled every 5 minutes so a stale NVML session cannot sit for days | Keep the resident loop's watchdog, the blank-sample restart, `NV_LOOP_RECYCLE_MS`, and the fallback timeout. A driver command that hangs must not hold the monitor tick forever. Do not coerce a missing fan back to zero. A reported zero is not a blank sample |
 | `ui/src/app/api/datasets/create/route.tsx` | Validates the requested top-level name and resolves it through fork-only `resolveDatasetPath` before creating a directory | Keep validation before `existsSync`/`mkdirSync`; invalid input returns 400, not a normalized path outside `DATASETS_FOLDER` |
-| `ui/src/app/api/datasets/delete/route.tsx` | Resolves the requested name through fork-only `resolveDatasetPath` before recursive deletion | This is a destructive route: never restore a raw `path.join(datasetsRoot, name)`. Invalid input must return 400 before `rmSync` |
-| `ui/src/app/api/datasets/upload/route.ts` | Validates the dataset directory and every peer-sanitized filename, then rejects case-insensitive sanitized-name collisions, before creating the directory or writing any file | Keep the entire validation/deduplication pass ahead of `mkdir` so invalid or aliasing later files cannot leave a partial upload or silently overwrite an earlier file |
+| `ui/src/app/api/datasets/delete/route.tsx` | Resolves the requested name through fork-only `resolveDatasetPath`, or `resolveHubStagingDatasetPath` when it is exactly `.hub/<one folder>` (remote staging only), before recursive deletion | This is a destructive route: never restore a raw `path.join(datasetsRoot, name)`. Invalid input must return 400 before `rmSync`. Do not accept any other nested name |
+| `ui/src/app/api/datasets/upload/route.ts` | Validates the dataset directory (top-level, or exactly `.hub/<one folder>`) and every peer-sanitized filename, then rejects case-insensitive sanitized-name collisions, before creating the directory or writing any file. `mkdir` is recursive so the `.hub` parent is created with the staged folder | Keep the entire validation/deduplication pass ahead of `mkdir` so invalid or aliasing later files cannot leave a partial upload or silently overwrite an earlier file. Do not accept any other nested name |
 | `ui/src/app/api/zip/route.ts` | Dataset downloads validate the requested top-level name through fork-only `sanitizeDatasetName`/`resolveDatasetPath`, then confirm the real path remains below `DATASETS_FOLDER` before reading or writing the archive | Upstream's original `path.basename(datasetName)` accepted `..` unchanged and could archive outside the dataset root. Keep invalid input at 400 before I/O and retain the post-`realpath` containment check so a dataset-root symlink cannot escape |
 | `ui/package.json` | +1 `test` script: `node --import ./tests/register.mjs --test "tests/*.test.mjs"`. The fork's Node regression tests are written as `.mjs` importing `.ts` directly; Node strips types natively from 23 on (the box runs 25 — the `--experimental-strip-types` flag was dropped 2026-08-29; re-add it only if the floor ever goes back to Node 22). `--import ./tests/register.mjs` was added 2026-08-24 (fork-only, no npm dependency) so the suites can reach app modules that use Next-style extensionless relative imports — without it only leaf modules with zero relative imports are testable, which is why coverage previously stopped at `advisorBatch.ts` and could not reach `stepSuggestion.ts` | One added line in `scripts`, nothing else. Re-add it if upstream rewrites the script block. Deliberately NOT chained into `build` — a failing fork test must not block an upstream build path. Keep the `--import` hook regardless, it is resolution, not syntax |
 | `.gitignore` | Fork entries appended at the end: `.claude`, `.codex` (2026-08-29 — agent scratch; a sync-temp tree under it ended up with ACLs git cannot stat, so every `git status` printed permission warnings), `/anima_sample_training`, `/hf-cache`, plus a "Never commit key material" block (`*.key`, `*.pem`, `*.p12`, `*.pfx`, `id_rsa`, `id_ed25519`, added 2026-08-06). Nothing matching those patterns is tracked, so the block is purely preventative | Both sides tend to append to the tail, so this conflicts on most syncs. Always resolve by **keeping both lists** — the fork's entries and upstream's new ones — never by taking one side wholesale. Since 2026-08-29 `.gitattributes` sets `merge=union` on this file, so git keeps both sides automatically and these conflicts should no longer occur |
@@ -274,7 +274,7 @@ in fork-only files: the presets, the example config, and the advisor recipe.)
   `BUILTIN_PRESET_NAMES`/`isBuiltinPreset` from:
 - `ui/src/server/builtinPresets.ts` — the shipped-preset set (2026-08-29, split out with no imports). `ui/tests/builtinPresets.test.mjs` asserts it equals the files in `presets/`, so adding a preset without listing it fails `npm test` — the list had silently fallen five presets behind. The presets GET route flags built-ins in the dialog; the POST route now refuses to write over ANY existing preset (built-in or not) unless the body carries `overwrite: true`, which only the dialog's confirmed Overwrite button sends (the guard used to be client-only)
 - `ui/src/utils/jsonc.ts` — string-aware JSONC comment stripper for the preset read route (2026-08-29). The old regex cut every line at the first `//`, including the one inside an `https://` URL in a description string, on plain `.json` too. `ui/tests/jsonc.test.mjs`
-- `ui/src/server/datasetPath.ts` — pure top-level dataset-name validator + resolved containment check, plus case-insensitive destination-collision detection, shared by read, write and destructive routes
+- `ui/src/server/datasetPath.ts` — pure top-level dataset-name validator + resolved containment check, plus case-insensitive destination-collision detection, shared by read, write and destructive routes. `resolveHubStagingDatasetPath` is the one exception: `.hub/<one folder>` for remote staging, nothing else nested
 - `ui/src/server/datasetFiles.ts` — dataset scans/subfolder resolution; count/analyze walks delegate scope selection to `datasetScope.ts`; stably re-exports the top-level helpers from `datasetPath.ts` so existing route imports do not churn
 - `ui/src/server/datasetScope.ts` — pure loose-file/selected-child traversal and request-scope validator shared by count/analyze routes; each selected immediate child is recursive
 - `ui/tests/datasetScope.test.mjs` — Node contract coverage for all-content, loose-only, loose exclusion, selected children, hidden/`_controls` pruning, and unsafe scope payloads
@@ -377,7 +377,10 @@ in fork-only files: the presets, the example config, and the advisor recipe.)
   name the machine, multipart upload, and a Range-resuming download
 - `ui/cron/remoteIntegrity.ts` — testable remote-lifecycle primitives for peer/staging-name
   collision prevention, manifest reconciliation, acknowledged stop retries, and verified
-  same-directory checkpoint replacement. Checkpoint temporaries use compact names, retry
+  same-directory checkpoint replacement. `HUB_STAGING_SUBDIR` (`.hub`) is the single staging
+  parent: `stagedDatasetRemoteDir` / `stagedDatasetUploadName` put an unchanged `hub_` name
+  under it. The dataset list already skips dot-folders, so `.hub` is not shown.
+  Checkpoint temporaries use compact names, retry
   transient Windows sharing failures during cleanup, and surface any files that remain.
   **`temporaryDownloadPath()` must stay a pure function of the destination path** — no PID,
   no UUID, no clock. `remoteClient.ts`'s `peerDownloadFile` resumes from
@@ -459,6 +462,12 @@ for Windows peers) are rejected before any network work. If a trusted manifest e
 disappeared locally, the hub likewise resets only that generated staging dataset and performs
 one full re-upload. Its directory includes a stable hash of the real Job id, so different
 job names that sanitize alike cannot share or delete one another's inputs.
+The staged folder is `<DATASETS_FOLDER>/.hub/<staged name>` (2026-12-06), not a
+sibling of user datasets. Upload and delete accept that one extra segment and
+create `.hub` if it is missing; any other nested name is still rejected. The
+peer must be this fork for that name to be accepted — an older upload route
+returns 400 for a slash. There is no second copy path for a local share; a
+Windows (drive or UNC) peer root and a POSIX peer root are the two path shapes.
 
 **Known limits, deliberately not hidden:**
 
@@ -685,6 +694,8 @@ explains *why* each invariant exists — the scripts only tell you that one brok
   that accepts a client-supplied top-level dataset name — `path.basename()` alone does NOT
   stop traversal (`path.basename('..')` returns `'..'` unchanged), and raw `path.join`
   previously exposed both recursive delete and arbitrary upload outside `DATASETS_FOLDER`.
+  `resolveHubStagingDatasetPath` allows exactly `.hub/<one folder>` on upload and
+  delete for remote staging, and no other nested name.
   Current consumers include `count`, `analyze`, `browse`, `tools`, `create`, `delete`,
   `upload`, and dataset downloads in `zip`; any new read/write/destructive route must use
   the shared helper before I/O.

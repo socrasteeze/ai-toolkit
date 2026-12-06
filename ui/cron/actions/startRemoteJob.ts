@@ -37,8 +37,11 @@ import {
   reconcileRemoteManifest,
   RemoteManifestState,
   sanitizePeerFilenames,
+  joinRemotePath,
   shouldSkipExistingDownload,
   stagedDatasetName,
+  stagedDatasetRemoteDir,
+  stagedDatasetUploadName,
 } from '../remoteIntegrity';
 
 /** How often the hub asks the peer how the run is going. Matches the UI's own 5s job poll. */
@@ -76,21 +79,6 @@ async function markJobError(jobID: string, message: string): Promise<void> {
   } catch (e) {
     console.error(`Could not record the failure of job ${jobID}:`, e);
   }
-}
-
-/**
- * Joins a path the way the PEER would.
- *
- * The peer's roots come back as absolute strings from its own settings, so the
- * hub can be Linux while the peer is Windows. Inferring the separator from the
- * root the peer reported is the only thing that works in both directions --
- * `path.join` here would use the HUB's separator and build a path the peer
- * cannot open.
- */
-function joinRemote(root: string, ...parts: string[]): string {
-  const sep = root.includes('\\') || /^[A-Za-z]:/.test(root) ? '\\' : '/';
-  const trimmed = root.replace(/[\\/]+$/, '');
-  return [trimmed, ...parts].join(sep);
 }
 
 interface StagedFile {
@@ -151,7 +139,7 @@ async function readRemoteManifest(peer: Peer, remoteDir: string): Promise<Remote
   try {
     res = await peerJson<Record<string, string>>(
       peer,
-      `/api/files/${encodeURIComponent(joinRemote(remoteDir, MANIFEST_NAME))}`,
+      `/api/files/${encodeURIComponent(joinRemotePath(remoteDir, MANIFEST_NAME))}`,
       {},
       20_000,
     );
@@ -198,7 +186,11 @@ async function stageDataset(
   onProgress: (message: string) => Promise<void>,
 ): Promise<string> {
   const datasetName = stagedDatasetName(jobName, jobID, index);
-  const remoteDir = joinRemote(peerDatasetsRoot, datasetName);
+  // `<datasets>/.hub/<staged name>`. The upload route mkdir's that path
+  // recursively, which creates `.hub` when it is missing. The returned path
+  // is what the peer job config trains against.
+  const remoteDir = stagedDatasetRemoteDir(peerDatasetsRoot, datasetName);
+  const uploadName = stagedDatasetUploadName(datasetName);
 
   const files = await collectDatasetFiles(localFolder, peer);
   if (files.length === 0) {
@@ -223,7 +215,7 @@ async function stageDataset(
         {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ name: datasetName }),
+          body: JSON.stringify({ name: uploadName }),
         },
         60_000,
       );
@@ -231,7 +223,7 @@ async function stageDataset(
       // A folder that was never staged 404s here, and a delete that genuinely
       // failed still leaves the re-upload to overwrite what it can. Neither is
       // worth failing a training job over — the pre-reset code never did.
-      console.error(`Could not reset ${peer.label}'s staged dataset "${datasetName}":`, e?.message ?? e);
+      console.error(`Could not reset ${peer.label}'s staged dataset "${uploadName}":`, e?.message ?? e);
     }
   });
   const toSend = files.filter(f => previous[f.name] !== f.signature);
@@ -244,14 +236,14 @@ async function stageDataset(
   await onProgress(`Sending ${toSend.length} of ${files.length} files to ${peer.label}…`);
   for (let i = 0; i < toSend.length; i += UPLOAD_BATCH) {
     const batch = toSend.slice(i, i + UPLOAD_BATCH);
-    await peerUploadFiles(peer, datasetName, batch);
+    await peerUploadFiles(peer, uploadName, batch);
     await onProgress(`Sending files to ${peer.label} (${Math.min(i + UPLOAD_BATCH, toSend.length)}/${toSend.length})…`);
   }
 
   const manifestPath = path.join(await tmpDir(), `${datasetName}.manifest.json`);
   await fs.promises.writeFile(manifestPath, JSON.stringify(manifest), 'utf-8');
   try {
-    await peerUploadFiles(peer, datasetName, [{ localPath: manifestPath, name: MANIFEST_NAME }]);
+    await peerUploadFiles(peer, uploadName, [{ localPath: manifestPath, name: MANIFEST_NAME }]);
   } finally {
     await fs.promises.rm(manifestPath, { force: true });
   }

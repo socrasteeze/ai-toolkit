@@ -2,7 +2,12 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { writeFile, mkdir } from 'fs/promises';
 import { getDatasetsRoot } from '@/server/settings';
-import { findCaseInsensitiveNameCollision, resolveDatasetPath, sanitizeDatasetName } from '@/server/datasetFiles';
+import {
+  findCaseInsensitiveNameCollision,
+  resolveDatasetPath,
+  resolveHubStagingDatasetPath,
+  sanitizeDatasetName,
+} from '@/server/datasetFiles';
 
 export async function POST(request: NextRequest) {
   try {
@@ -14,7 +19,8 @@ export async function POST(request: NextRequest) {
     const files = formData.getAll('files');
     const datasetName = formData.get('datasetName');
 
-    const uploadDir = resolveDatasetPath(datasetsPath, datasetName);
+    const uploadDir =
+      resolveDatasetPath(datasetsPath, datasetName) ?? resolveHubStagingDatasetPath(datasetsPath, datasetName);
     if (!uploadDir) {
       return NextResponse.json({ error: 'Invalid dataset name' }, { status: 400 });
     }
@@ -42,7 +48,7 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    // Create upload directory if it doesn't exist
+    // recursive so `.hub/<staged name>` also creates the `.hub` parent
     await mkdir(uploadDir, { recursive: true });
 
     const savedFiles: string[] = [];

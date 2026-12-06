@@ -1,13 +1,14 @@
 import { NextResponse } from 'next/server';
 import fs from 'fs';
 import { getDatasetsRoot } from '@/server/settings';
-import { resolveDatasetPath } from '@/server/datasetFiles';
+import { resolveDatasetPath, resolveHubStagingDatasetPath } from '@/server/datasetFiles';
 
 export async function POST(request: Request) {
   try {
     const body = await request.json();
     const datasetsPath = await getDatasetsRoot();
-    const datasetPath = resolveDatasetPath(datasetsPath, body?.name);
+    const datasetPath =
+      resolveDatasetPath(datasetsPath, body?.name) ?? resolveHubStagingDatasetPath(datasetsPath, body?.name);
     if (!datasetPath) {
       return NextResponse.json({ error: 'Invalid dataset name' }, { status: 400 });
     }

@@ -1459,6 +1459,15 @@ same wrong list — **the same bug in two repos, from one misreading.** Both are
 LDS pins it with a test against the real status strings rather than against its own set,
 since a test written from the same list would have inherited the same hole.
 
+### Staged copies live under `.hub` (2026-12-06)
+
+The peer folder is `<DATASETS_FOLDER>/.hub/<staged name>`. The staged name is
+still `hub_` plus the sanitized job prefix, the job-id hash, and the dataset
+index. The dataset list already skips folders whose names start with `.`, and
+both the datasets page and the new-job picker render that list, so `.hub` is
+not offered as a dataset. Upload and delete accept only that extra segment.
+An older peer that rejects a slash in the dataset name cannot receive the copy.
+
 ## Phase 8: fork hardening + measured hot-path pass (2026-08-10)
 
 This pass deliberately optimized the fork as a whole rather than importing another upstream

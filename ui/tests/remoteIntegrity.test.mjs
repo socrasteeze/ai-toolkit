@@ -8,13 +8,53 @@ import {
   assertDownloadedSize,
   attemptStopAcknowledgement,
   downloadAndReplaceFile,
+  HUB_STAGING_SUBDIR,
   reconcileRemoteManifest,
   removedManifestFiles,
   sanitizePeerFilenames,
   shouldSkipExistingDownload,
   stagedDatasetName,
+  stagedDatasetRemoteDir,
+  stagedDatasetUploadName,
   temporaryDownloadPath,
 } from '../cron/remoteIntegrity.ts';
+import { resolveHubStagingDatasetPath } from '../src/server/datasetPath.ts';
+
+test('staged datasets sit under .hub and the dataset list hides that folder', async () => {
+  const name = stagedDatasetName('dataset_a', 'job-1', 0);
+
+  assert.equal(HUB_STAGING_SUBDIR, '.hub');
+  assert.match(name, /^hub_dataset_a_[0-9a-f]{24}_0$/);
+  assert.equal(stagedDatasetUploadName(name), `.hub/${name}`);
+  assert.equal(stagedDatasetRemoteDir('D:\\datasets', name), `D:\\datasets\\.hub\\${name}`);
+  assert.equal(stagedDatasetRemoteDir('/data/datasets/', name), `/data/datasets/.hub/${name}`);
+  assert.equal(stagedDatasetRemoteDir('\\\\share\\datasets', name), `\\\\share\\datasets\\.hub\\${name}`);
+  assert.throws(() => stagedDatasetUploadName(`${name}/extra`), /single folder name/);
+
+  const root = path.resolve('test-data', 'datasets');
+  assert.equal(resolveHubStagingDatasetPath(root, `.hub/${name}`), path.resolve(root, '.hub', name));
+  assert.equal(resolveHubStagingDatasetPath(root, `.hub\\${name}`), path.resolve(root, '.hub', name));
+  assert.equal(resolveHubStagingDatasetPath(root, name), null);
+  assert.equal(resolveHubStagingDatasetPath(root, `.hub/../${name}`), null);
+  assert.equal(resolveHubStagingDatasetPath(root, `.hub/${name}/extra`), null);
+  assert.equal(resolveHubStagingDatasetPath(root, '.hub'), null);
+
+  // The list route already skips dot-folders. The datasets page and the new-job
+  // picker both render that response and do not scan the datasets root themselves.
+  const listRoute = await fs.readFile(new URL('../src/app/api/datasets/list/route.ts', import.meta.url), 'utf8');
+  assert.match(listRoute, /\.filter\(dirent => !dirent\.name\.startsWith\('\.'\)\)/);
+  const hideDotFolder = folderName => !folderName.startsWith('.');
+  assert.equal(hideDotFolder('.hub'), false);
+  assert.equal(hideDotFolder('.zips'), false);
+  assert.equal(hideDotFolder('dataset_a'), true);
+
+  const datasetsPage = await fs.readFile(new URL('../src/app/datasets/page.tsx', import.meta.url), 'utf8');
+  const newJobPage = await fs.readFile(new URL('../src/app/jobs/new/page.tsx', import.meta.url), 'utf8');
+  assert.match(datasetsPage, /useDatasetList/);
+  assert.match(newJobPage, /useDatasetList/);
+  assert.doesNotMatch(datasetsPage, /readdir/);
+  assert.doesNotMatch(newJobPage, /readdir/);
+});
 
 test('staged dataset identity cannot alias sanitized job names', () => {
   const first = stagedDatasetName('a b', 'job-1', 0);

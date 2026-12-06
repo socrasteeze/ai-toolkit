@@ -2,6 +2,28 @@ import fs from 'fs';
 import path from 'path';
 import { createHash } from 'crypto';
 
+/**
+ * Peer datasets root child that holds staged copies.
+ * A dot-folder so the dataset list, which already skips names starting with `.`,
+ * does not show it as a user dataset.
+ */
+export const HUB_STAGING_SUBDIR = '.hub';
+
+/**
+ * Joins a path the way the PEER would.
+ *
+ * The peer's roots come back as absolute strings from its own settings, so the
+ * hub can be Linux while the peer is Windows. Inferring the separator from the
+ * root the peer reported is the only thing that works in both directions --
+ * `path.join` here would use the HUB's separator and build a path the peer
+ * cannot open. A UNC or drive root and a POSIX root are the two shapes.
+ */
+export function joinRemotePath(root: string, ...parts: string[]): string {
+  const sep = root.includes('\\') || /^[A-Za-z]:/.test(root) ? '\\' : '/';
+  const trimmed = root.replace(/[\\/]+$/, '');
+  return [trimmed, ...parts].join(sep);
+}
+
 /** Stable peer folder identity: readable job prefix plus a hash of the real DB id. */
 export function stagedDatasetName(jobName: string, jobId: string, index: number): string {
   if (!jobId) {
@@ -10,6 +32,34 @@ export function stagedDatasetName(jobName: string, jobId: string, index: number)
   const safeName = jobName.replace(/[^a-zA-Z0-9.-]/g, '_').slice(0, 80) || 'job';
   const identity = createHash('sha256').update(jobId).digest('hex').slice(0, 24);
   return `hub_${safeName}_${identity}_${index}`;
+}
+
+function assertStagedLeaf(stagedName: string): void {
+  if (
+    typeof stagedName !== 'string' ||
+    stagedName === '' ||
+    stagedName === '.' ||
+    stagedName === '..' ||
+    /[\\/]/.test(stagedName)
+  ) {
+    throw new Error('A staged dataset name must be a single folder name.');
+  }
+}
+
+/**
+ * Name the peer upload and delete routes receive: `.hub/<staged name>`.
+ * Forward slash is the API form; the peer resolves it on either filesystem.
+ * The staged name itself is not rewritten.
+ */
+export function stagedDatasetUploadName(stagedName: string): string {
+  assertStagedLeaf(stagedName);
+  return `${HUB_STAGING_SUBDIR}/${stagedName}`;
+}
+
+/** Absolute folder the peer job config points at: `<datasets root>/.hub/<staged name>`. */
+export function stagedDatasetRemoteDir(peerDatasetsRoot: string, stagedName: string): string {
+  assertStagedLeaf(stagedName);
+  return joinRemotePath(peerDatasetsRoot, HUB_STAGING_SUBDIR, stagedName);
 }
 
 /**

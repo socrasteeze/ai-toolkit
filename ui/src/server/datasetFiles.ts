@@ -12,7 +12,12 @@ import { DatasetScopeOptions, listScopedDatasetFiles } from './datasetScope';
 export { parseDatasetScope } from './datasetScope';
 
 // Kept re-exported from this established module so existing route imports remain stable.
-export { findCaseInsensitiveNameCollision, resolveDatasetPath, sanitizeDatasetName } from './datasetPath';
+export {
+  findCaseInsensitiveNameCollision,
+  resolveDatasetPath,
+  resolveHubStagingDatasetPath,
+  sanitizeDatasetName,
+} from './datasetPath';
 
 const imageExtensions = ['.png', '.jpg', '.jpeg', '.webp'];
 const videoExtensions = ['.mp4', '.avi', '.mov', '.mkv', '.wmv', '.m4v', '.flv'];

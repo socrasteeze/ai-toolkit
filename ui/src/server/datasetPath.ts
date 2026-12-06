@@ -1,4 +1,5 @@
 import path from 'path';
+import { HUB_STAGING_SUBDIR } from '../../cron/remoteIntegrity';
 
 /**
  * Validates one top-level dataset directory name.
@@ -29,6 +30,26 @@ export const resolveDatasetPath = (datasetsRoot: string, name: unknown): string 
   if (relative === '' || relative === '..' || relative.startsWith(`..${path.sep}`) || path.isAbsolute(relative)) {
     return null;
   }
+  return resolvedDataset;
+};
+
+/**
+ * The only nested dataset name upload and delete accept: `.hub/<one folder>`.
+ * Anything else with a separator stays rejected. Used so remote staging can
+ * sit under the datasets root without opening general traversal.
+ */
+export const resolveHubStagingDatasetPath = (datasetsRoot: string, name: unknown): string | null => {
+  if (typeof name !== 'string') return null;
+  const normalized = name.replace(/\\/g, '/').replace(/\/+$/, '');
+  const prefix = `${HUB_STAGING_SUBDIR}/`;
+  if (!normalized.startsWith(prefix)) return null;
+  const safeName = sanitizeDatasetName(normalized.slice(prefix.length));
+  if (!safeName) return null;
+
+  const resolvedRoot = path.resolve(datasetsRoot);
+  const resolvedDataset = path.resolve(resolvedRoot, HUB_STAGING_SUBDIR, safeName);
+  const relative = path.relative(resolvedRoot, resolvedDataset);
+  if (relative !== path.join(HUB_STAGING_SUBDIR, safeName)) return null;
   return resolvedDataset;
 };
 

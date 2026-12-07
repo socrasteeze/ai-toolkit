@@ -386,6 +386,35 @@ const forkDocs: { [key: string]: ConfigDoc } = {
   },
 
   // --- Validation ---
+  'train.validation_loss.enabled': {
+    title: 'Fixed Timestep Loss',
+    description: (
+      <>
+        Logs <code>loss/val</code> from cached latents and cached text embeddings at a fixed noise and a fixed set of
+        timesteps. Off unless this is checked. A job saved without the key is unchanged. Needs cache latents and cache
+        text embeddings; the text encoder is not reloaded. The line uses the EMA weights when EMA is on, because that
+        is what the checkpoint saves.
+      </>
+    ),
+  },
+  'train.validation_loss.every': {
+    title: 'Val Every',
+    description: (
+      <>
+        How often to log the fixed validation loss, in optimizer steps. Blank uses Save Every. Step 0 is always logged
+        once, before the first update.
+      </>
+    ),
+  },
+  'train.validation_loss.num_images': {
+    title: 'Val Images',
+    description: (
+      <>
+        How many cached dataset images to replay. They are chosen in path order, skipping flips. The same images, noise,
+        and timesteps are used every time.
+      </>
+    ),
+  },
   'train.validation_config.validate_every_n_steps': {
     title: 'Validate Every',
     description: (

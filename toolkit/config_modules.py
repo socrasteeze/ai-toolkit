@@ -680,6 +680,13 @@ class TrainConfig:
         if validation is not None:
             self.validation_config: ValidationConfig = ValidationConfig(**validation)
 
+        # fork: fixed-timestep validation loss. Absent key stays off.
+        self.fixed_val_loss = None
+        validation_loss = kwargs.get('validation_loss', None)
+        if validation_loss is not None:
+            from toolkit.fixed_val_loss import FixedValLossConfig
+            self.fixed_val_loss = FixedValLossConfig(validation_loss)
+
 
 ModelArch = Literal['sd1', 'sd2', 'sd3', 'sdxl', 'pixart', 'pixart_sigma', 'auraflow', 'flux', 'flex1', 'flex2', 'lumina2', 'vega', 'ssd', 'wan21', 'anima']
 

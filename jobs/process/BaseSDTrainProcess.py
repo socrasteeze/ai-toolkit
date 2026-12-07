@@ -57,6 +57,7 @@ from jobs.process import BaseTrainProcess
 from toolkit.metadata import get_meta_for_safetensors, load_metadata_from_safetensors, add_base_model_info_to_meta, \
     parse_metadata_from_safetensors
 from toolkit.resume_archive import archive_unnumbered_final, load_aitk_meta
+from toolkit.fixed_val_loss import run_fixed_validation
 from toolkit.train_tools import get_torch_dtype, LearnableSNRGamma, apply_learnable_snr_gos, apply_snr_weight
 import gc
 
@@ -2583,6 +2584,13 @@ class BaseSDTrainProcess(BaseTrainProcess):
         # make sure all params require grad
         self.ensure_params_requires_grad(force=True)
 
+        # fork: fixed-timestep val loss. Step 0 is logged before the first update.
+        self._fixed_val_prelogged_step = None
+        _fixed_val = getattr(self.train_config, "fixed_val_loss", None)
+        if _fixed_val is not None and _fixed_val.enabled and self.step_num == 0:
+            if run_fixed_validation(self, 0):
+                self._fixed_val_prelogged_step = 0
+
 
         ###################################################################
         # TRAIN LOOP
@@ -2725,6 +2733,23 @@ class BaseSDTrainProcess(BaseTrainProcess):
                 if is_validate_step:
                     with self.timer('validate'):
                         self.validate()
+
+            # fork: fixed-timestep val loss, after this step's update, on the save interval
+            _fixed_val = getattr(self.train_config, "fixed_val_loss", None)
+            if (
+                not did_oom
+                and _fixed_val is not None
+                and _fixed_val.enabled
+                and not getattr(self, "_fixed_val_disabled", False)
+            ):
+                _fixed_every = _fixed_val.every if _fixed_val.every else (self.save_config.save_every or 250)
+                if (
+                    _fixed_every > 0
+                    and self.step_num % _fixed_every == 0
+                    and self.step_num != getattr(self, "_fixed_val_prelogged_step", None)
+                ):
+                    with self.timer('fixed_val'):
+                        run_fixed_validation(self, self.step_num)
 
             if not did_first_flush:
                 flush()

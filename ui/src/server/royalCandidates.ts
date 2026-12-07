@@ -72,6 +72,7 @@ export interface CandidatesResponse {
   lossSignal: LossSignal;
   lossSignalNote: string | null;
   sparkline: { steps: number[]; values: number[] };
+  valSparkline?: { steps: number[]; values: number[] } | null;
   checkpoints: CandidateRow[];
 }
 
@@ -413,18 +414,26 @@ const loadLoss = async (file: string) => {
       const opened = new sqlite3.Database(file, sqlite3.OPEN_READONLY, err => (err ? reject(err) : resolve(opened)));
     });
     db.configure('busyTimeout', 30_000);
-    const keys = (await all<{ key: string }>(db, 'SELECT key FROM metric_keys')).map(r => r.key);
+    const database = db;
+    const keys = (await all<{ key: string }>(database, 'SELECT key FROM metric_keys')).map(r => r.key);
     const key = ['loss/loss', 'loss'].find(k => keys.includes(k)) ?? keys.find(k => k.toLowerCase().includes('loss'));
     if (!key) return null;
-    // plain rows, not json_group_array: JSON cannot carry an Infinity back reliably
-    const rows = await all<{ step: number; value_real: number }>(
-      db,
-      'SELECT step, value_real FROM metrics WHERE key = ? AND value_real IS NOT NULL ORDER BY step',
-      [key],
-    );
-    const finite = rows.filter(r => Number.isFinite(r.value_real));
-    if (!finite.length) return null;
-    return { key, steps: finite.map(r => r.step), values: finite.map(r => r.value_real) };
+    const readKey = async (metric: string) => {
+      // plain rows, not json_group_array: JSON cannot carry an Infinity back reliably
+      const rows = await all<{ step: number; value_real: number }>(
+        database,
+        'SELECT step, value_real FROM metrics WHERE key = ? AND value_real IS NOT NULL ORDER BY step',
+        [metric],
+      );
+      const finite = rows.filter(r => Number.isFinite(r.value_real));
+      if (!finite.length) return null;
+      return { steps: finite.map(r => r.step), values: finite.map(r => r.value_real) };
+    };
+    const series = await readKey(key);
+    if (!series) return null;
+    // Scoring stays on the train loss. loss/val is an overlay only, and only when it is a different key.
+    const val = key === 'loss/val' || !keys.includes('loss/val') ? null : await readKey('loss/val');
+    return { key, steps: series.steps, values: series.values, val };
   } catch {
     return null;
   } finally {
@@ -450,8 +459,12 @@ export const loadCandidates = async (
   const loss = dbFile ? await loadLoss(dbFile) : null;
   const steps = loss?.steps ?? [];
   const result = scoreCheckpoints(inputs, steps, loss?.values ?? [], fractions);
-  const every = Math.max(1, Math.ceil(steps.length / SPARKLINE_POINTS));
-  const keep = (_: number, i: number) => i % every === 0 || i === steps.length - 1;
+  const thin = (seriesSteps: number[], seriesValues: number[]) => {
+    const stride = Math.max(1, Math.ceil(seriesSteps.length / SPARKLINE_POINTS));
+    const keep = (_: number, i: number) => i % stride === 0 || i === seriesSteps.length - 1;
+    return { steps: seriesSteps.filter(keep), values: seriesValues.filter(keep) };
+  };
+  const val = loss?.val;
   return {
     lossAvailable: !!loss,
     lossKey: loss?.key ?? null,
@@ -460,7 +473,8 @@ export const loadCandidates = async (
     plateauStep: result.plateauStep,
     lossSignal: result.lossSignal,
     lossSignalNote: result.lossSignalNote,
-    sparkline: { steps: steps.filter(keep), values: result.ema.filter(keep) },
+    sparkline: thin(steps, result.ema),
+    valSparkline: val ? thin(val.steps, val.values) : null,
     checkpoints: result.checkpoints,
   };
 };

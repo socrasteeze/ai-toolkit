@@ -1598,6 +1598,17 @@ lookups together, and a stale run's timer cannot evict its replacement. That las
 kept the fix honest; before the extraction this was the one finding of the seven shipped without
 a test.
 
+## Fixed-timestep validation loss (2026-12-06)
+
+Per-step train loss on a flow-matching run at batch 1 mostly tracks the random timestep, so the
+graph does not show whether the LoRA is still learning. `train.validation_loss` (default off, and
+absent on old jobs) replays a frozen slice of the cached latents and cached text embeddings at a
+fixed noise and a fixed timestep grid. The mean is `loss/val`. EMA weights are used when EMA is
+on, because that is what `save()` writes. The text encoder is not reloaded. A missing cache or an
+out-of-memory forward turns the pass off for that run and does not stop training. Details and the
+loss formula are in `FORK_NOTES.md`. CPU contract tests are `testing/test_fixed_val_loss.py`.
+A real Krea 2 or Anima step was not run.
+
 ### Captioner baseline repair and regression coverage
 
 `ideogram4_prompt.py` contained a literal `\uNNNN` inside a normal triple-quoted Python string,

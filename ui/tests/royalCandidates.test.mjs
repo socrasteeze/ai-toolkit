@@ -239,6 +239,26 @@ test('a real log file drives the response, and a loosely named loss key is found
   assert.equal(res.sparkline.steps.length, res.sparkline.values.length);
 }));
 
+test('fixed val loss is drawn separately and does not replace the scored train loss', scratch(async dir => {
+  const run = path.join(dir, 'sample');
+  mkdirSync(run);
+  for (const c of every300) writeSafetensors(path.join(run, c.file), { step: c.step });
+  const { steps, values } = decayLog();
+  await writeLossDb(path.join(run, 'loss_log.db'), 'loss/loss', steps, values);
+  await new Promise((resolve, reject) => {
+    const db = new sqlite3.Database(path.join(run, 'loss_log.db'));
+    db.serialize(() => {
+      db.run("INSERT INTO metric_keys VALUES ('loss/val', 0, 250)");
+      db.run("INSERT INTO metrics VALUES (0, 'loss/val', 0.5, NULL)");
+      db.run("INSERT INTO metrics VALUES (250, 'loss/val', 0.4, NULL)");
+      db.close(err => (err ? reject(err) : resolve()));
+    });
+  });
+  const res = await loadCandidates(run, dir);
+  assert.equal(res.lossKey, 'loss/loss');
+  assert.deepEqual(res.valSparkline, { steps: [0, 250], values: [0.5, 0.4] });
+}));
+
 test('no log or an unreadable log means no loss data, with every checkpoint still listed', scratch(async dir => {
   const run = path.join(dir, 'sample');
   mkdirSync(run);

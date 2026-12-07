@@ -51,6 +51,14 @@ config:
         gradient_checkpointing: true
         noise_scheduler: "flowmatch"
         timestep_type: "sigmoid"
+        # Fixed-timestep val loss is off unless this block is set. It logs loss/val
+        # from cached latents and cached text embeddings. every defaults to save.save_every.
+        # validation_loss:
+        #   enabled: true
+        #   every: 250
+        #   num_images: 8
+        #   num_timesteps: 5
+        #   seed: 42
         optimizer: "adamw"
         lr: 2e-5
         dtype: bf16

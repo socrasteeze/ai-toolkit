@@ -48,6 +48,7 @@ interface Candidates {
   lossSignal?: 'shaped' | 'flat';
   lossSignalNote?: string | null;
   sparkline: { steps: number[]; values: number[] };
+  valSparkline?: { steps: number[]; values: number[] } | null;
   checkpoints: {
     file: string;
     step: number | null;
@@ -69,10 +70,14 @@ const NO_LOSS: Candidates = {
 
 function LossSparkline({ candidates, chosen }: { candidates: Candidates; chosen: Set<string> }) {
   const { steps, values } = candidates.sparkline;
+  const val = candidates.valSparkline;
   if (steps.length < 2) return null;
   const [w, h] = [600, 72];
-  const [low, high] = [Math.min(...values), Math.max(...values)];
-  const x = (step: number) => Math.min(w, ((step - steps[0]) / (steps[steps.length - 1] - steps[0])) * w);
+  const ys = val && val.values.length ? values.concat(val.values) : values;
+  const [low, high] = [Math.min(...ys), Math.max(...ys)];
+  const x0 = Math.min(steps[0], val?.steps[0] ?? steps[0]);
+  const x1 = Math.max(steps[steps.length - 1], val?.steps[val.steps.length - 1] ?? steps[steps.length - 1]);
+  const x = (step: number) => Math.min(w, ((step - x0) / (x1 - x0 || 1)) * w);
   const y = (v: number) => h - 4 - ((v - low) / (high - low || 1)) * (h - 8);
   const saves = candidates.checkpoints.filter(c => c.step !== null);
   const plateau = candidates.plateauStep;
@@ -82,7 +87,7 @@ function LossSparkline({ candidates, chosen }: { candidates: Candidates; chosen:
       preserveAspectRatio="none"
       className="w-full h-16 rounded bg-gray-900"
       role="img"
-      aria-label={`Smoothed loss with ${saves.length} saves${plateau === null ? '' : `, flat from step ${plateau}`}.`}
+      aria-label={`Smoothed loss with ${saves.length} saves${plateau === null ? '' : `, flat from step ${plateau}`}${val && val.steps.length > 1 ? ', plus fixed val loss' : ''}.`}
     >
       {plateau !== null && <rect x={x(plateau)} y={0} width={w - x(plateau)} height={h} className="fill-emerald-900/30" />}
       {saves.map(c => (
@@ -102,6 +107,14 @@ function LossSparkline({ candidates, chosen }: { candidates: Candidates; chosen:
         vectorEffect="non-scaling-stroke"
         className="stroke-gray-200"
       />
+      {val && val.steps.length > 1 && (
+        <polyline
+          points={val.steps.map((s, i) => `${x(s)},${y(val.values[i])}`).join(' ')}
+          fill="none"
+          vectorEffect="non-scaling-stroke"
+          className="stroke-amber-300"
+        />
+      )}
     </svg>
   );
 }

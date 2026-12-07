@@ -1029,6 +1029,28 @@ export default function SimpleJob({
                           />
                         </>
                       )}
+                      <Checkbox
+                        label="Fixed Timestep Loss"
+                        docKey={h('train.validation_loss.enabled')}
+                        className="pt-1"
+                        checked={!!jobConfig.config.process[0].train.validation_loss?.enabled}
+                        onChange={value => {
+                          if (value) {
+                            setJobConfig(
+                              {
+                                enabled: true,
+                                every: jobConfig.config.process[0].save.save_every || 250,
+                                num_images: 8,
+                                num_timesteps: 5,
+                                seed: 42,
+                              },
+                              'config.process[0].train.validation_loss',
+                            );
+                          } else {
+                            setJobConfig(undefined, 'config.process[0].train.validation_loss');
+                          }
+                        }}
+                      />
                     </>
                   </FormGroup>
                 )}
@@ -1178,6 +1200,24 @@ export default function SimpleJob({
         <div>
           {!isLlmModel && (
             <Card title="Advanced" collapsible>
+              {jobConfig.config.process[0].train.validation_loss?.enabled && (
+                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6 pb-4">
+                  <NumberInput
+                    label="Val Every"
+                    docKey={h('train.validation_loss.every')}
+                    value={jobConfig.config.process[0].train.validation_loss.every || jobConfig.config.process[0].save.save_every || 250}
+                    onChange={value => setJobConfig(value, 'config.process[0].train.validation_loss.every')}
+                    min={1}
+                  />
+                  <NumberInput
+                    label="Val Images"
+                    docKey={h('train.validation_loss.num_images')}
+                    value={jobConfig.config.process[0].train.validation_loss.num_images || 8}
+                    onChange={value => setJobConfig(value, 'config.process[0].train.validation_loss.num_images')}
+                    min={1}
+                  />
+                </div>
+              )}
               <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
                 <div>
                   <Checkbox

@@ -157,6 +157,15 @@ export interface ValidationConfig {
   validation_sigmas?: number[];
 }
 
+export interface FixedValLossConfig {
+  enabled: boolean;
+  every?: number | null;
+  num_images?: number;
+  num_timesteps?: number;
+  timesteps?: number[];
+  seed?: number;
+}
+
 export interface TrainConfig {
   batch_size: number;
   bypass_guidance_embedding?: boolean;
@@ -193,6 +202,7 @@ export interface TrainConfig {
   audio_loss_multiplier?: number;
   max_loss?: number | null;
   validation_config?: ValidationConfig;
+  validation_loss?: FixedValLossConfig;
   do_guidance_loss?: boolean;
   guidance_loss_target?: number;
 }

@@ -29,7 +29,7 @@ function clamp01(x: number) {
 }
 
 const MIN_CANVAS_HEIGHT = 160;
-const DEFAULT_LOSS_KEYS = ['loss', 'loss/loss', 'val/loss'];
+const DEFAULT_LOSS_KEYS = ['loss', 'loss/loss', 'val/loss', 'loss/val'];
 
 // Compute canvas size so uPlot's canvas + its HTML legend fit inside `host`.
 // `host` should be a layout-controlled wrapper (NOT the uPlot mount node, since
@@ -250,9 +250,9 @@ export default function JobLossGraph({ job }: Props) {
     }
   }, [hydrated, useLogScale, showTrend, smoothing, plotStride, clipOutliers, enabled]);
 
-  // keep enabled map in sync with discovered keys. "loss", "loss/loss" and "val/loss"
-  // are on by default; every other metric starts deactivated (user can toggle
-  // it on).
+  // keep enabled map in sync with discovered keys. "loss", "loss/loss", "val/loss"
+  // and "loss/val" are on by default; every other metric starts deactivated
+  // (user can toggle it on). A log without loss/val is unchanged.
   useEffect(() => {
     // Nothing discovered yet — don't prune, or we'd wipe a restored selection
     // before the keys have loaded.

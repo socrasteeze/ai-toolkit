@@ -2,7 +2,7 @@
 
 // Fork-only (see FORK_NOTES.md). Used by the job page's Compare tab (job set) and by
 // /generate/compare (any run folder). Renders run on the server, so this only polls state.
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState, type SyntheticEvent } from 'react';
 import dynamic from 'next/dynamic';
 import Link from 'next/link';
 import { Loader2 } from 'lucide-react';
@@ -123,6 +123,100 @@ const errorOf = (e: any) => e?.response?.data?.error || e?.message || String(e);
 const fmt = (score: number | null | undefined) => (score == null ? '-' : score.toFixed(3));
 const RunSelect = dynamic(() => import('react-select/creatable'), { ssr: false });
 const LAST_RUN_KEY = 'checkpointCompare.lastRun';
+const REF_PAGE = 36;
+const RENDER_PAGE = 24;
+const MAX_IMAGE_LOADS = 3;
+
+let activeImageLoads = 0;
+const imageLoadWaiters: Array<() => void> = [];
+
+function takeImageSlot(): Promise<() => void> {
+  return new Promise(resolve => {
+    const grant = () => {
+      activeImageLoads += 1;
+      let released = false;
+      resolve(() => {
+        if (released) return;
+        released = true;
+        activeImageLoads -= 1;
+        imageLoadWaiters.shift()?.();
+      });
+    };
+    if (activeImageLoads < MAX_IMAGE_LOADS) grant();
+    else imageLoadWaiters.push(grant);
+  });
+}
+
+function QueuedImage({ src, alt, className }: { src: string; alt: string; className: string }) {
+  const holder = useRef<HTMLImageElement>(null);
+  const releaseRef = useRef<(() => void) | null>(null);
+  const ticket = useRef(0);
+  const [live, setLive] = useState<string | null>(null);
+
+  const finish = (event: SyntheticEvent<HTMLImageElement>) => {
+    if (event.currentTarget.dataset.ticket !== String(ticket.current)) return;
+    event.currentTarget.dataset.ticket = '';
+    releaseRef.current?.();
+    releaseRef.current = null;
+  };
+
+  useEffect(() => {
+    const el = holder.current;
+    if (!el) return;
+    let shown = false;
+    let dead = false;
+    const abandon = () => {
+      ticket.current += 1;
+      el.dataset.ticket = '';
+      releaseRef.current?.();
+      releaseRef.current = null;
+      shown = false;
+      if (!dead) setLive(null);
+    };
+    const io = new IntersectionObserver(
+      entries => {
+        if (!entries.some(entry => entry.isIntersecting)) {
+          if (shown) abandon();
+          return;
+        }
+        if (shown) return;
+        shown = true;
+        const seen = ticket.current;
+        takeImageSlot().then(rel => {
+          if (dead || !shown || seen !== ticket.current) {
+            rel();
+            return;
+          }
+          ticket.current += 1;
+          el.dataset.ticket = String(ticket.current);
+          releaseRef.current = rel;
+          setLive(src);
+        });
+      },
+      { rootMargin: '600px' },
+    );
+    io.observe(el);
+    return () => {
+      dead = true;
+      abandon();
+      io.disconnect();
+    };
+  }, [src]);
+
+  return (
+    // eslint-disable-next-line @next/next/no-img-element
+    <img
+      ref={holder}
+      src={live ?? undefined}
+      alt={alt}
+      loading="lazy"
+      decoding="async"
+      className={className}
+      onLoad={finish}
+      onError={finish}
+    />
+  );
+}
 const settingsKey = (run: string) => `checkpointCompare.settings.${run}`;
 const readSaved = (run: string) => {
   try {
@@ -158,6 +252,8 @@ export default function CheckpointCompare({ job }: { job?: Job }) {
   const [candidates, setCandidates] = useState<Candidates | null>(null);
   // null until this run's selection is known; `selected` above is the slider index
   const [chosenFiles, setChosenFiles] = useState<string[] | null>(null);
+  const [refLimit, setRefLimit] = useState(REF_PAGE);
+  const [renderLimit, setRenderLimit] = useState(RENDER_PAGE);
 
   useEffect(() => {
     apiClient
@@ -191,12 +287,17 @@ export default function CheckpointCompare({ job }: { job?: Job }) {
   }, [job, run]);
 
   useEffect(() => {
+    setRenderLimit(RENDER_PAGE);
+  }, [run, reference]);
+
+  useEffect(() => {
     setData(null);
     setState(null);
     setReference(null);
     setLoadedRun('');
     setCandidates(null);
     setChosenFiles(null);
+    setRefLimit(REF_PAGE);
     if (!run) return;
     setError(null);
     let stale = false;
@@ -355,8 +456,10 @@ export default function CheckpointCompare({ job }: { job?: Job }) {
   const missing = rows.filter(r => !r.cached).length;
   const hasBleed = !!bleed.trim();
   const renderUrl = (key: string) => `/api/compare/img?file=${encodeURIComponent(`${data?.runName}/${key}`)}`;
-  // the server's .thumbs are center-cropped squares, which would cut the 3:4 tiles short
   const refUrl = (rel: string) => `/api/compare/img?run=${encodeURIComponent(run)}&reference=${encodeURIComponent(rel)}`;
+  const refThumb = (rel: string) => `${refUrl(rel)}&w=256`;
+  const renderThumb = (key: string) => `${renderUrl(key)}&w=384`;
+  const tileAspect = width > 0 && height > 0 ? `${width} / ${height}` : '3 / 4';
 
   return (
     <div className="space-y-4 text-sm text-gray-200">
@@ -423,9 +526,8 @@ export default function CheckpointCompare({ job }: { job?: Job }) {
           {!data.references.length && <p className="text-amber-300">This run has no reachable dataset images.</p>}
           <section>
             <h2 className="text-xs text-gray-400 mb-1">Reference Image</h2>
-            {/* 9rem columns at 3:4 are 12rem tall, so this height shows exactly 2 rows */}
-            <div className="grid grid-cols-[repeat(auto-fill,9rem)] gap-2 overflow-y-auto max-h-[24.5rem]">
-              {data.references.map(rel => (
+            <div className="grid grid-cols-3 sm:grid-cols-4 md:grid-cols-6 lg:grid-cols-8 gap-2">
+              {data.references.slice(0, refLimit).map(rel => (
                 <button
                   key={rel}
                   type="button"
@@ -433,13 +535,22 @@ export default function CheckpointCompare({ job }: { job?: Job }) {
                   aria-label={`Use ${rel} as the reference`}
                   aria-pressed={rel === reference}
                   onClick={() => pickReference(rel)}
-                  className={`aspect-[3/4] rounded overflow-hidden border-2 ${rel === reference ? 'border-blue-500' : 'border-transparent hover:border-gray-600'}`}
+                  className={`relative block w-full min-w-0 overflow-hidden rounded border-2 bg-black ${rel === reference ? 'border-blue-500' : 'border-transparent hover:border-gray-600'}`}
+                  style={{ aspectRatio: '3 / 4' }}
                 >
-                  {/* eslint-disable-next-line @next/next/no-img-element */}
-                  <img src={refUrl(rel)} alt="" loading="lazy" className="w-full h-full object-cover" />
+                  <QueuedImage src={refThumb(rel)} alt="" className="absolute inset-0 h-full w-full object-contain" />
                 </button>
               ))}
             </div>
+            {data.references.length > refLimit && (
+              <button
+                type="button"
+                onClick={() => setRefLimit(n => n + REF_PAGE)}
+                className="mt-2 px-3 py-1.5 rounded bg-gray-800 hover:bg-gray-700"
+              >
+                Show More ({data.references.length - refLimit} Left)
+              </button>
+            )}
           </section>
 
           {reference ? (
@@ -600,30 +711,44 @@ export default function CheckpointCompare({ job }: { job?: Job }) {
                     </button>
                   </div>
                   {grid ? (
-                    <div className="grid grid-cols-2 md:grid-cols-4 gap-2">
-                      {rendered.map((r, i) => (
+                    <>
+                      <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-2">
+                        {rendered.slice(0, renderLimit).map(r => (
+                          <button
+                            key={r.key}
+                            type="button"
+                            onClick={() => {
+                              setSelected(rendered.findIndex(item => item.key === r.key));
+                              setGrid(false);
+                            }}
+                            className="min-w-0 text-left"
+                          >
+                            <span
+                              className={`relative block w-full overflow-hidden rounded bg-black ${r.key === best?.key ? 'ring-2 ring-emerald-500' : ''}`}
+                              style={{ aspectRatio: tileAspect }}
+                            >
+                              <QueuedImage
+                                src={renderThumb(r.key)}
+                                alt={r.label}
+                                className="absolute inset-0 h-full w-full object-contain"
+                              />
+                            </span>
+                            <span className="block truncate text-xs text-gray-400">
+                              {r.label} · {fmt(r.score)}
+                            </span>
+                          </button>
+                        ))}
+                      </div>
+                      {rendered.length > renderLimit && (
                         <button
-                          key={r.key}
                           type="button"
-                          onClick={() => {
-                            setSelected(i);
-                            setGrid(false);
-                          }}
-                          className="text-left"
+                          onClick={() => setRenderLimit(n => n + RENDER_PAGE)}
+                          className="px-3 py-1.5 rounded bg-gray-800 hover:bg-gray-700"
                         >
-                          {/* eslint-disable-next-line @next/next/no-img-element */}
-                          <img
-                            src={renderUrl(r.key)}
-                            alt={r.label}
-                            loading="lazy"
-                            className={`w-full rounded ${r.key === best?.key ? 'ring-2 ring-emerald-500' : ''}`}
-                          />
-                          <span className="text-xs text-gray-400">
-                            {r.label} · {fmt(r.score)}
-                          </span>
+                          Show More ({rendered.length - renderLimit} Left)
                         </button>
-                      ))}
-                    </div>
+                      )}
+                    </>
                   ) : (
                     <>
                       <label className="block">
@@ -649,13 +774,15 @@ export default function CheckpointCompare({ job }: { job?: Job }) {
                         <img
                           src={refUrl(reference)}
                           alt="Training image"
-                          className="absolute inset-0 w-full h-full object-cover"
+                          decoding="async"
+                          className="absolute inset-0 w-full h-full object-contain"
                         />
                         {/* eslint-disable-next-line @next/next/no-img-element */}
                         <img
                           src={renderUrl(shown.key)}
                           alt={`Render at ${shown.label}`}
-                          className="absolute inset-0 w-full h-full object-cover"
+                          decoding="async"
+                          className="absolute inset-0 w-full h-full object-contain"
                           style={{ clipPath: `inset(0 0 0 ${wipe}%)` }}
                         />
                         <div className="absolute inset-y-0 w-px bg-white/80" style={{ left: `${wipe}%` }} />

@@ -22,6 +22,7 @@ import {
   resolveRunFolder,
   validateOutputFolder,
 } from '../src/server/compare.ts';
+import { compareThumbPath, isCompareThumbPath, snapCompareThumbWidth } from '../src/server/compareThumbs.ts';
 
 const scratch = fn => async () => {
   const dir = mkdtempSync(path.join(os.tmpdir(), 'compare-'));
@@ -222,6 +223,27 @@ test('the output folder must be absolute and off the forbidden list', () => {
     assert.throws(() => validateOutputFolder(bad), undefined, String(bad));
   }
   assert.throws(() => readRunInfo('E:\\runs\\irl', 'E:\\runs', 'D:\\out'), /off limits/);
+});
+
+test('compare thumbs cache beside the image and never replace it', () => {
+  const source = path.resolve('D:\\sets\\sample\\pose.png');
+  const dest = compareThumbPath(source, 256);
+  assert.ok(dest.startsWith(path.dirname(source) + path.sep));
+  assert.ok(dest.includes(`${path.sep}.compare-thumbs${path.sep}w256${path.sep}`));
+  assert.equal(path.basename(dest), 'pose.png.jpg');
+  assert.notEqual(dest, source);
+  assert.equal(isCompareThumbPath(dest), true);
+  assert.equal(isCompareThumbPath(source), false);
+  assert.throws(() => compareThumbPath(source, 200));
+  assert.equal(snapCompareThumbWidth('256'), 256);
+  assert.equal(snapCompareThumbWidth('200'), 160);
+  assert.equal(snapCompareThumbWidth('320'), 256);
+  assert.equal(snapCompareThumbWidth('340'), 384);
+  assert.equal(snapCompareThumbWidth(''), null);
+  assert.equal(snapCompareThumbWidth('nope'), null);
+  assert.equal(snapCompareThumbWidth('20'), null);
+  assert.equal(snapCompareThumbWidth('4000'), null);
+  assert.equal(snapCompareThumbWidth('256.5'), null);
 });
 
 test('the public image route can reach only generated render names, one run folder deep', () => {

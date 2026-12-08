@@ -3255,6 +3255,12 @@ Decisions a later reader might otherwise undo:
 - A saved empty selection is restored as empty, because Clear and baseline-only sessions mean it.
 - The sparkline is an inline SVG of about 300 points, not a uPlot mount.
 
+## Checkpoint Compare phone grid (2026-12-08)
+
+The reference picker and the render Grid used each image's own height, so on the phone PWA the tiles staggered and every dataset image could decode at once. Both grids are now equal tiles: a fixed frame, `object-contain`, black letterbox. The picker frame is 3:4. Render tiles use the render's own width and height, so a row lines up. The slider still shows the full file, also with `object-contain`, so the wipe does not crop.
+
+Grid requests add `w` (256 for references, 384 for renders). `compareThumbs.ts` resizes with sharp (`fit: inside`, no crop, no upscale) into a sibling `.compare-thumbs` folder. The original file is never written. The old `?thumb` square crop is unchanged and unused by these grids. The page mounts 36 references or 24 renders at a time (Show More), and an on-screen tile waits for one of 3 load slots. Off-screen tiles drop their `src`.
+
 ## Jobs page status filter (2026-11-08)
 
 A compact status picklist on the same row as search, saved per browser in `localStorage`

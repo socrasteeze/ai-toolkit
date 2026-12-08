@@ -4,6 +4,7 @@ import path from 'path';
 import { getTrainingFolder } from '@/server/settings';
 import { getCompareOutputFolder } from '@/server/compareOutput';
 import { readRunInfo, resolveReference, resolveRenderFile, resolveRunFolder } from '@/server/compare';
+import { ensureCompareThumb, snapCompareThumbWidth } from '@/server/compareThumbs';
 
 // Fork-only (see FORK_NOTES.md). Public in middleware.ts like /api/img, because <img> cannot
 // send the bearer token. Serves only cached renders and images in a run's own dataset.
@@ -25,21 +26,25 @@ const locate = async (q: URLSearchParams): Promise<string | null> => {
   const trainingRoot = await getTrainingFolder();
   const info = readRunInfo(resolveRunFolder(run, trainingRoot), trainingRoot, await getCompareOutputFolder());
   const full = resolveReference(info, reference);
-  if (!q.has('thumb')) return full;
-  // the same pre-generated thumbs /api/img serves
+  // ?w= is an aspect-preserving thumb (applied after locate). ?thumb stays the old square crop.
+  if (q.has('w') || q.has('width') || !q.has('thumb')) return full;
   const thumb = path.join(path.dirname(full), '.thumbs', path.basename(full));
   return [`${thumb}.png`, `${thumb}.jpg`].find(p => fs.existsSync(p)) ?? full;
 };
 
 export async function GET(request: NextRequest) {
   try {
-    const full = await locate(request.nextUrl.searchParams);
+    const q = request.nextUrl.searchParams;
+    const full = await locate(q);
     if (!full || !fs.existsSync(full)) return new NextResponse('Not found', { status: 404 });
-    const bytes = await fs.promises.readFile(full);
+    const width = snapCompareThumbWidth(q.get('w') ?? q.get('width'));
+    const thumb = width ? await ensureCompareThumb(full, width) : null;
+    const serve = thumb && fs.existsSync(thumb) ? thumb : full;
+    const bytes = await fs.promises.readFile(serve);
     return new NextResponse(bytes, {
       headers: {
-        'Content-Type': TYPES[path.extname(full).toLowerCase()] ?? 'application/octet-stream',
-        'Cache-Control': 'no-store',
+        'Content-Type': TYPES[path.extname(serve).toLowerCase()] ?? 'application/octet-stream',
+        'Cache-Control': serve === full ? 'no-store' : 'private, max-age=3600',
       },
     });
   } catch {

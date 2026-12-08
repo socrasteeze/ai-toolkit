@@ -33,6 +33,7 @@ import { handleModelArchChange } from './utils';
 import StepSuggestion from '@/components/StepSuggestion'; // fork addition, see FORK_NOTES.md
 // fork addition, see FORK_NOTES.md
 import DatasetFolderPickerModal, { openDatasetFolderPicker } from '@/components/DatasetFolderPickerModal';
+import { datasetOptionForFolder } from '@/utils/datasetOptionMatch'; // fork addition, see FORK_NOTES.md
 import OptimizerHint from '@/components/OptimizerHint'; // fork addition, see FORK_NOTES.md
 import useHelpMode from '@/hooks/useHelpMode'; // fork addition, see FORK_NOTES.md
 import { IoFlaskSharp } from 'react-icons/io5';
@@ -1320,19 +1321,13 @@ export default function SimpleJob({
                       {/* fork addition, see FORK_NOTES.md — the SelectInput above only lists
                           top-level datasets and shows blank if folder_path points at a nested
                           subfolder (its value won't match any option), so the actual current
-                          path is always shown here, plus a way to navigate into subfolders. */}
+                          path is always shown here, plus a way to navigate into subfolders.
+                          Match is separator-insensitive and does not rewrite folder_path. */}
                       {(() => {
-                        const selectedOption = (datasetOptions as SelectOption[]).find(
-                          (opt: SelectOption) =>
-                            dataset.folder_path === opt.value ||
-                            dataset.folder_path.startsWith(`${opt.value}/`) ||
-                            dataset.folder_path.startsWith(`${opt.value}\\`),
-                        );
-                        if (!selectedOption) return null;
-                        const currentSubPath = dataset.folder_path
-                          .slice(selectedOption.value.length)
-                          .replace(/^[\\/]+/, '')
-                          .replace(/\\/g, '/');
+                        const match = datasetOptionForFolder(dataset.folder_path, datasetOptions as SelectOption[]);
+                        if (!match) return null;
+                        const selectedOption = match.option;
+                        const currentSubPath = match.subPath;
                         return (
                           <div className="flex items-center justify-between gap-2 mt-1">
                             <span className="text-xs text-gray-500 truncate" title={dataset.folder_path}>

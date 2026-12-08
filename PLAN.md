@@ -598,6 +598,19 @@ walk starts from the right place.
   `folder_path`, subtract it) — no new prop needed, no dependency on knowing
   `DATASETS_FOLDER` directly in this file.
 
+**2026-12-07 — clone and edit hid the browser.** Saved configs store Windows
+backslashes. The page builds option values with the browser's posix `path.join`,
+which keeps a backslash already in the datasets root and inserts `/`
+(`D:\datasets/name`). The raw `===` / `startsWith` check matched a new job
+(its `folder_path` was set to that option value) and missed a clone or an edit.
+`datasetOptionForFolder` in `ui/src/utils/datasetOptionMatch.ts` compares
+normalized separators, and drive-letter case only. It does not write that form
+back into the job. A non-string `folder_path` returns no match instead of
+throwing during render; that throw was caught by the page error boundary and
+replaced the whole form. The Target Dataset react-select is unchanged: a nested
+path still shows blank, and the menu still opens. The picker still writes
+`option.value` plus a forward-slash subpath.
+
 **Security finding during live verification:** the plan's verification step (curl the
 new route with a `../` traversal payload) caught a real bug — not in the new route
 itself, but a *pre-existing* one in this pattern. `datasetName: ".."` successfully

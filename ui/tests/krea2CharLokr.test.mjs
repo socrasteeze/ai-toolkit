@@ -19,6 +19,9 @@ test('krea2_char_lokr uses the desktop LoKr recipe', () => {
   assert.equal('conv' in p.network, false);
   assert.equal('conv_alpha' in p.network, false);
   assert.equal(p.train.timestep_type, 'sigmoid');
+  assert.equal(p.train.batch_size, 1);
+  assert.equal(p.save.save_every, 250);
+  assert.equal(p.save.max_step_saves_to_keep, 12);
   assert.equal(p.train.optimizer, 'automagic4');
   assert.equal(p.train.lr, 1e-6);
   assert.deepEqual(p.train.optimizer_params, { min_lr: 1e-8, max_lr: 1e-3 });

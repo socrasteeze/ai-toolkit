@@ -18,7 +18,7 @@
         "save": {
           "dtype": "bf16",
           "save_every": 250,
-          "max_step_saves_to_keep": 4,
+          "max_step_saves_to_keep": 12,
           "save_format": "safetensors",
           "push_to_hub": false
         },

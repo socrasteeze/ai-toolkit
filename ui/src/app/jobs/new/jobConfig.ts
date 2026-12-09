@@ -54,7 +54,8 @@ export const defaultJobConfig: JobConfig = {
           conv: 16,
           conv_alpha: 16,
           lokr_full_rank: true,
-          lokr_factor: -1,
+          // New jobs only. A saved config that omits the key still trains as Auto (-1).
+          lokr_factor: 8,
           network_kwargs: {
             ignore_if_contains: [],
           },

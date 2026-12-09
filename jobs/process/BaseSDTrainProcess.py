@@ -410,6 +410,14 @@ class BaseSDTrainProcess(BaseTrainProcess):
                 }
             }
 
+        # LoKr only. Safetensors metadata values are strings. Other network types omit both keys.
+        if (
+            self.network_config is not None
+            and str(getattr(self.network_config, "type", "")).lower() == "lokr"
+        ):
+            o_dict["lokr_factor"] = str(self.network_config.lokr_factor)
+            o_dict["lokr_full_rank"] = "true" if self.network_config.lokr_full_rank else "false"
+
         self.add_meta(o_dict)
 
     def get_training_info(self):

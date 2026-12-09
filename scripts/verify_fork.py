@@ -34,7 +34,7 @@ from pathlib import Path
 REPO_ROOT = Path(__file__).resolve().parent.parent
 
 # Keep in step with FORK_NOTES.md's "Upstream files modified" table.
-EXPECTED_TOUCHPOINTS = 83
+EXPECTED_TOUCHPOINTS = 85
 
 # (file, needle, what it is). Substring match, not regex — these are anchors that
 # survive reformatting, not exact lines.
@@ -49,6 +49,8 @@ INSERTIONS = [
     ("jobs/process/BaseSDTrainProcess.py", "ATK_OPTIMIZER_STATE_ROOT", "optimizer state outside LoRA scan paths"),
     ("jobs/process/BaseSDTrainProcess.py", "archive_unnumbered_final(path, self.save_root)", "archive un-numbered final on resume"),
     ("jobs/process/BaseSDTrainProcess.py", "run_fixed_validation", "fixed timestep val loss"),
+    ("jobs/process/BaseSDTrainProcess.py", 'o_dict["lokr_factor"]', "LoKr factor in save metadata"),
+    ("toolkit/lora_special.py", "format_lokr_build_line", "LoKr build shape log"),
     ("jobs/process/BaseSDTrainProcess.py", "skip_path=pretrained", "archive embedding final on resume"),
     ("ui/src/app/jobs/new/page.tsx", "PresetManager", "Presets dialog mount"),
     ("ui/src/app/jobs/new/page.tsx", "HelpModeButton", "Help mode button mount"),
@@ -59,6 +61,8 @@ INSERTIONS = [
     ("ui/src/app/jobs/new/SimpleJob.tsx", "DatasetFolderPickerModal", "folder picker mount"),
     ("ui/src/app/jobs/new/SimpleJob.tsx", "useHelpMode", "help mode hook"),
     ("ui/src/app/jobs/new/SimpleJob.tsx", "validation_loss", "fixed val loss toggle"),
+    ("ui/src/app/jobs/new/SimpleJob.tsx", "Auto (smallest)", "LoKr Auto label"),
+    ("ui/src/app/jobs/new/jobConfig.ts", "lokr_factor: 8", "new-job LoKr factor default"),
     ("ui/src/app/datasets/[datasetName]/page.tsx", "DatasetTools", "Dataset Tools mount"),
     ("ui/src/app/settings/page.tsx", "PeerSettings", "peer settings mount"),
     ("ui/src/docs.tsx", "forkDocs", "fork doc registry fallthrough"),

@@ -273,6 +273,55 @@ class FullModule(ToolkitModuleMixin, torch.nn.Module):
                 self.diff_b.zero_()
 
 
+_LOKR_SHAPE_ATTRS = (
+    ("lokr_w1", "w1"),
+    ("lokr_w1_a", "w1_a"),
+    ("lokr_w1_b", "w1_b"),
+    ("lokr_w2", "w2"),
+    ("lokr_w2_a", "w2_a"),
+    ("lokr_w2_b", "w2_b"),
+)
+
+
+def _lokr_param_shape(module, attr):
+    try:
+        value = getattr(module, attr, None)
+        if value is None:
+            return None
+        shape = getattr(value, "shape", None)
+        if shape is None:
+            weight = getattr(value, "weight", None)
+            shape = getattr(weight, "shape", None) if weight is not None else None
+        if shape is None:
+            return None
+        return tuple(int(dim) for dim in shape)
+    except Exception:
+        return None
+
+
+def format_lokr_build_line(network, modules):
+    """One line: configured factor, full_rank, module count, and one example shape."""
+    config = getattr(network, "network_config", None)
+    factor = getattr(config, "lokr_factor", None) if config is not None else None
+    full_rank = getattr(config, "lokr_full_rank", None) if config is not None else None
+    example = ""
+    for lora in modules or ():
+        try:
+            parts = []
+            for attr, label in _LOKR_SHAPE_ATTRS:
+                shape = _lokr_param_shape(lora, attr)
+                if shape is not None:
+                    parts.append(f"{label} {shape}")
+            if parts:
+                name = getattr(lora, "lora_name", "?")
+                example = ", example " + str(name) + ": " + ", ".join(parts)
+                break
+        except Exception:
+            continue
+    count = len(modules) if modules is not None else 0
+    return f"LoKr: factor={factor}, full_rank={full_rank}, {count} modules{example}"
+
+
 class LoRASpecialNetwork(ToolkitNetworkMixin, LoRANetwork):
     NUM_OF_BLOCKS = 12  # フルモデル相当でのup,downの層の数
 
@@ -701,6 +750,8 @@ class LoRASpecialNetwork(ToolkitNetworkMixin, LoRANetwork):
             self.unet_loras = []
             skipped_un = []
         print(f"create LoRA for U-Net: {len(self.unet_loras)} modules.")
+        if str(getattr(self, "network_type", "")).lower() == "lokr":
+            print(format_lokr_build_line(self, self.unet_loras))
 
         skipped = skipped_te + skipped_un
         if varbose and len(skipped) > 0:

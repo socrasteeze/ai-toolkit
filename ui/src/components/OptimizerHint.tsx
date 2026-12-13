@@ -115,7 +115,7 @@ export default function OptimizerHint({ jobConfig, setJobConfig }: Props) {
       {accumulationWarning}
       {optimizer === 'automagic4' && (
         <div className="pb-0.5">
-          Automagic v4 is marked experimental by its author (expect breaking changes): v3 plus per-element
+          Automagic v4 is experimental, and its author removed it from the upstream UI as not working right: v3 plus per-element
           sensitivity-balanced updates and an LR vote whose fixed point is set by optimizer_params.step_target (default
           0.1). The v3 notes below still apply.
         </div>

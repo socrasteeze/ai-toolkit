@@ -344,7 +344,8 @@ export const promoteDest = (arch: string, runName: string, name: string, resolve
   const lower = arch.toLowerCase();
   const sub = ARCH_DIRS.find(([key]) => lower.includes(key))?.[1];
   if (!sub) throw new Error(`No library folder is mapped for arch ${arch}.`);
-  const library = path.win32.join(LORA_LIBRARY, sub);
+  // concat, not path.join: next build resolves a static join and lists the whole library into its trace
+  const library = LORA_LIBRARY.concat('\\', sub);
   let real = library;
   try {
     real = resolve(library);

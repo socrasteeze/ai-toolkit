@@ -49,7 +49,7 @@ export default function OptimizerHint({ jobConfig, setJobConfig }: Props) {
   const gradAccumSteps = (train as any).gradient_accumulation_steps;
   const isAccumulating = gradAccum > 1 || gradAccumSteps > 1 || gradAccumSteps === -1;
   const isFused = params.fused !== false;
-  const hasUnfusedMode = optimizer === 'automagic3' || optimizer === 'automagic4';
+  const hasUnfusedMode = ['automagic3', 'automagic4', 'automagic5'].includes(optimizer);
 
   // fork addition (see FORK_NOTES.md): fused Automagic (all versions default to fused;
   // v1/v2 have no unfused mode) steps once per micro-batch instead of once per
@@ -106,7 +106,7 @@ export default function OptimizerHint({ jobConfig, setJobConfig }: Props) {
     );
   }
 
-  // automagic3 / automagic4 (v4 subclasses v3: same min_lr/max_lr and fused params)
+  // automagic3 / automagic4 / automagic5 (v4 and v5 subclass v3: same min_lr/max_lr and fused params)
   const lr = train.lr;
   const boundsSet = params.min_lr !== undefined && params.max_lr !== undefined;
 

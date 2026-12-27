@@ -757,7 +757,7 @@ function GeneratePageInner() {
       <MainContent belowTopBar className="overflow-hidden">
         {!ready && (
           <div className="absolute inset-0 z-20 flex items-center justify-center p-4">
-            <div className="bg-gray-900/95 backdrop-blur border border-gray-700 rounded-2xl shadow-2xl px-8 py-8 max-w-md w-full text-center">
+            <div className="bg-gray-900 border border-gray-700 rounded-2xl shadow-2xl px-8 py-8 max-w-md w-full text-center">
               <div className="mx-auto w-16 h-16 rounded-full bg-blue-500/10 flex items-center justify-center mb-4">
                 <Sparkles className="w-8 h-8 text-blue-400" />
               </div>

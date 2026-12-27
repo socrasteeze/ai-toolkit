@@ -1141,6 +1141,10 @@ the page so the modal is visually unchanged.
 Note the operator's laptop panel runs at ~217 Hz (4.6 ms budget), which is what made this
 so visible; dropping to 60 Hz was the diagnostic that produced the clean A/B above.
 
+**2026-12-26 follow-up.** Removed blur from the remaining UI surfaces. The installed
+iOS app uses the default status bar and a 12px strip with the themed body background.
+The standalone layout retains the side and bottom insets and uses the standard header height.
+
 ## Fix: loading almost any preset crashed the form (2026-07-28)
 
 **Symptom (user report):** loading a preset replaced the whole form with a red

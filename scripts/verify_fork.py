@@ -34,7 +34,7 @@ from pathlib import Path
 REPO_ROOT = Path(__file__).resolve().parent.parent
 
 # Keep in step with FORK_NOTES.md's "Upstream files modified" table.
-EXPECTED_TOUCHPOINTS = 84
+EXPECTED_TOUCHPOINTS = 91
 
 # (file, needle, what it is). Substring match, not regex — these are anchors that
 # survive reformatting, not exact lines.
@@ -85,8 +85,10 @@ INSERTIONS = [
     ("ui/src/server/parseGpuLine.ts", "smiNumber", "unreported GPU sensors"),
     ("ui/src/app/api/gpu/route.ts", "smiNumber", "unreported GPU sensors"),
     ("ui/src/app/globals.css", ".no-scrollbar", "hidden status scrollbar utility"),
-    ("ui/src/app/globals.css", ".app-top-bar", "standalone solid header"),
-    ("ui/src/app/layout.tsx", "app-page-area", "standalone page inset"),
+    ("ui/src/app/globals.css", "[data-status-strip]", "standalone status strip styles"),
+    ("ui/src/app/layout.tsx", "data-status-strip", "standalone status strip"),
+    ("ui/src/app/layout.tsx", "statusBarStyle: 'default'", "default iOS status bar"),
+    ("ui/src/app/layout.tsx", "app-page-area", "standalone page container"),
     ("ui/src/components/layout.tsx", "app-top-bar", "standalone header hook"),
     ("ui/src/components/JobLossGraph.tsx", "bindTouchZoom", "touch loss graph zoom"),
     ("ui/src/components/JobLossGraph.tsx", "loss/val", "fixed val loss series"),

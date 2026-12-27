@@ -21,7 +21,7 @@ const inter = Inter({ subsets: ['latin'] });
 export const metadata: Metadata = {
   title: 'Ostris - AI Toolkit',
   description: 'A toolkit for building AI things.',
-  appleWebApp: { capable: true, title: 'AI-Toolkit', statusBarStyle: 'black-translucent' },
+  appleWebApp: { capable: true, title: 'AI-Toolkit', statusBarStyle: 'default' },
 };
 
 export const viewport = {
@@ -52,6 +52,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
         />
       </head>
       <body className={inter.className}>
+        <div data-status-strip aria-hidden="true" />
         <script dangerouslySetInnerHTML={{ __html: `window.server_platform = "${platform}";` }} />
         <ThemeProvider>
           <AuthWrapper authRequired={authRequired}>

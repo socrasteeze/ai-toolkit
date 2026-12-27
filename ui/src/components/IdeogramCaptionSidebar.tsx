@@ -362,7 +362,7 @@ export default function IdeogramCaptionSidebar({
   return (
     <div className="flex flex-col gap-4 text-sm">
       {/* Header — stays pinned while the form scrolls */}
-      <div className="sticky -top-3 z-20 -mx-3 -mt-3 px-3 pt-3 pb-2 bg-gray-950/95 backdrop-blur border-b border-gray-800 flex items-center gap-2">
+      <div className="sticky -top-3 z-20 -mx-3 -mt-3 px-3 pt-3 pb-2 bg-gray-950 border-b border-gray-800 flex items-center gap-2">
         <span className="text-xs font-semibold text-gray-200">Ideogram Caption</span>
         {isDirty && (
           <span

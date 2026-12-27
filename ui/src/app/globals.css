@@ -55,32 +55,35 @@ body {
   font-family: Arial, Helvetica, sans-serif;
 }
 
+[data-status-strip] {
+  position: fixed;
+  inset: 0 0 auto;
+  height: 12px;
+  z-index: 100;
+  pointer-events: none;
+  background-color: var(--background);
+  -webkit-background-clip: text;
+  background-clip: text;
+}
+
 .app-page-area {
   display: contents;
 }
 
 @media (display-mode: standalone) {
   .app-shell {
-    --app-safe-top: env(safe-area-inset-top, 0px);
     height: 100dvh;
     padding: 0 env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
   }
 
   .app-mobile-sidebar {
-    padding: var(--app-safe-top) 0 env(safe-area-inset-bottom) env(safe-area-inset-left);
+    padding: 0 0 env(safe-area-inset-bottom) env(safe-area-inset-left);
   }
 
-  /* Keep existing page offsets below the status bar. The header spans the inset. */
   .app-page-area {
     display: block;
     position: absolute;
-    inset: var(--app-safe-top) 0 0;
-  }
-
-  .app-top-bar {
-    top: calc(-1 * var(--app-safe-top));
-    height: calc(3rem + var(--app-safe-top));
-    padding-top: var(--app-safe-top);
+    inset: 0;
   }
 
   .app-main-content {

@@ -174,7 +174,7 @@ export const CaptionDatasetModal: React.FC = () => {
     <Modal isOpen={open} onClose={handleClose} title="Caption Dataset" size={activeTab === 'advanced' ? 'xl' : 'lg'}>
       <div className="relative space-y-4 text-gray-200">
         {showLoadingOverlay && (
-          <div className="absolute -left-6 -right-6 -top-4 -bottom-4 z-10 flex items-center justify-center backdrop-blur-sm bg-gray-900/40">
+          <div className="absolute -left-6 -right-6 -top-4 -bottom-4 z-10 flex items-center justify-center bg-gray-900">
             <Loader2 className="w-10 h-10 text-blue-400 animate-spin" />
           </div>
         )}

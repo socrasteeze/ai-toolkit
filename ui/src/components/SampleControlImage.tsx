@@ -178,7 +178,7 @@ export default function SampleControlImage({
               className={classNames(
                 'inline-flex items-center gap-1 rounded-md px-2 py-1',
                 'text-[10px] font-semibold',
-                'bg-black/45 text-white/90 backdrop-blur-sm',
+                'bg-black/90 text-white/90',
                 'opacity-0 group-hover:opacity-100 transition-opacity',
               )}
             >
@@ -207,7 +207,7 @@ export default function SampleControlImage({
 
       {/* Uploading overlay */}
       {isUploading && (
-        <div className="absolute inset-0 flex flex-col items-center justify-center bg-black/60 backdrop-blur-[1px] text-center">
+        <div className="absolute inset-0 flex flex-col items-center justify-center bg-black/90 text-center">
           <div className="w-4/5 max-w-40">
             <div className="h-1.5 w-full rounded-full bg-white/15">
               <div

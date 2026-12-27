@@ -7,6 +7,11 @@ const config: Config = {
     './src/app/**/*.{js,ts,jsx,tsx,mdx}',
   ],
   darkMode: 'class',
+  corePlugins: {
+    blur: false,
+    backdropBlur: false,
+    backdropFilter: false,
+  },
   theme: {
     extend: {
       colors: {

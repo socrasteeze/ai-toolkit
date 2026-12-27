@@ -348,7 +348,7 @@ function FileProgressList({ entries }: { entries: FileEntry[] }) {
     <div
       ref={containerRef}
       onScroll={onScroll}
-      className="rounded-xl bg-black/60 backdrop-blur-sm border border-white/10 overflow-y-auto"
+      className="rounded-xl bg-black/90 border border-white/10 overflow-y-auto"
       style={{ height: containerHeight + 2 }}
     >
       <div style={{ height: totalHeight, position: 'relative' }}>

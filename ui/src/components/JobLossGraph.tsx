@@ -987,7 +987,7 @@ export default function JobLossGraph({ job }: Props) {
 
             {pickerOpen && lossKeys.length > 0 && (
               <div
-                className="absolute right-0 bottom-full mb-2 w-full sm:w-80 z-30 bg-gray-900/95 backdrop-blur-md border border-gray-700/80 rounded-xl shadow-2xl overflow-hidden flex flex-col"
+                className="absolute right-0 bottom-full mb-2 w-full sm:w-80 z-30 bg-gray-900 border border-gray-700/80 rounded-xl shadow-2xl overflow-hidden flex flex-col"
                 onKeyDown={e => {
                   if (e.key === 'Escape') {
                     e.preventDefault();

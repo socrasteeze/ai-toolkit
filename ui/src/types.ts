@@ -114,6 +114,7 @@ export interface DatasetConfig {
   include_subfolders?: string[] | null;
   mask_path: string | null;
   mask_min_value: number;
+  trigger_word?: string | null;
   default_caption: string;
   caption_ext: string;
   caption_dropout_rate: number;

@@ -103,11 +103,13 @@ function harness(allJobs, filter = '', savedSort = null) {
     './JobActionBar': { default: noop },
     '@/hooks/useJobsList': { default: () => ({ jobs: state.allJobs, status: 'success', refreshJobs: noop }) },
     '@/hooks/useQueueList': { default: () => ({ queues: state.queues, status: 'success', refreshQueues: noop }) },
+    '@/hooks/useJobSizes': { default: () => ({ sizes: {} }) },
+    '@/utils/basic': {},
     '@/hooks/useGPUInfo': { default: () => ({ gpuList: state.gpuList, isGPUInfoLoaded: state.loaded }) },
     classnames: { default: () => '' },
     '@/utils/queue': {},
     'react-icons/cg': { CgSpinner: noop },
-    'lucide-react': { Trash2: noop, ArrowUp: noop, ArrowDown: noop, ArrowUpDown: noop, ChevronDown: noop, ChevronRight: noop },
+    'lucide-react': { Trash2: noop, ArrowUp: noop, ArrowDown: noop, ArrowUpDown: noop, Calendar: noop, ChevronDown: noop, ChevronRight: noop },
     '@/components/ConfirmModal': { openConfirm: options => state.confirmations.push(options) },
     '@/utils/jobs': {
       ...jobUtils,
@@ -362,6 +364,28 @@ test('name sort persists all three choices and restores them after mount', () =>
     assert.deepEqual(restored.rows(restored.render()), ['zulu', 'alpha']);
     assert.deepEqual(restored.rows(restored.render()), order);
   }
+});
+
+test('Name sort is not overridden by the column sorts', () => {
+  const h = harness([job('zulu', 'queued'), job('alpha', 'stopped')]);
+  let tables = h.tables(h.render());
+  assert.deepEqual(tables[1].props.defaultSort, { key: 'updated_at', direction: 'desc' });
+  // a sortValue here would nest the Name button inside UniversalTable's own button
+  assert.equal(tables[0].props.columns.find(column => column.key === 'name').sortValue, undefined);
+  const keys = tables.map(table => table.key);
+  h.nameHeader(h.render()).props.onClick();
+  tables = h.tables(h.render());
+  assert.equal(tables[1].props.defaultSort, null);
+  // a new key remounts the table, which clears a clicked column sort
+  tables.forEach((table, i) => assert.notEqual(table.key, keys[i]));
+});
+
+test('the dashboard has no size or updated column and no column sorting', () => {
+  const h = harness([job('active', 'queued')]);
+  const keys = props => h.tables(h.render(props))[0].props.columns.map(column => column.key);
+  assert.ok(['size', 'updated_at'].every(key => keys({}).includes(key)));
+  assert.ok(!['size', 'updated_at'].some(key => keys({ onlyActive: true }).includes(key)));
+  assert.equal(h.tables(h.render({ onlyActive: true }))[0].props.sortable, false);
 });
 
 test('invalid or blocked browser storage leaves sorting usable', () => {
